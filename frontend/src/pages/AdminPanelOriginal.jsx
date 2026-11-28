@@ -1,3 +1,4 @@
+import AdminReportsPage from "./AdminReportsPage";
 import BulkImportPage from "./BulkImportPage";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -1151,35 +1152,12 @@ function Organizations() {
 
 
 
-function Reports() {
-  const kinds = [
-    ["Sponsor accounts and fees", "sponsors"],
-    ["Driver accounts", "drivers"],
-    ["Driver points", "points"],
-    ["Orders", "orders"],
-  ];
-  return <section className="admin-panel">
-    <h1>Admin Reports</h1>
-    <p>Download each report as a CSV that you can open in Excel. You can also use the existing audit log download endpoint.</p>
-    <div className="admin-stack">{kinds.map(([title, kind]) => (
-      <div className="card admin-report" key={kind}>
-        <strong>{title}</strong>
-        <a href={`/api/admin/reports/${kind}/`} download>Download CSV</a>
-      </div>
-    ))}</div>
-    <div className="card admin-report"><strong>Audit log</strong>
-      <a href="/api/audit-logs/download/" download>Download Audit CSV</a>
-    </div>
-  </section>;
-}
-
-
 export default function AdminPanel({ view = "dashboard" }) {
   if (view === "sponsors") return <Sponsors />;
   if (view === "drivers") return <Drivers />;
   if (view === "preview") return <Preview />;
   if (view === "admins") return <Admins />;
-  if (view === "reports") return <Reports />;
+  if (view === "reports") return <AdminReportsPage />;
   if (view === "organizations") return <Organizations />;
   if (view === "bulk-import") return <BulkImportPage />;
 
