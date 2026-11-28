@@ -191,15 +191,15 @@ function LoginPage({ onLogin }) {
             Back to Login
           </button>
         ) : (
-          <p>
-            Don't have an account?{" "}
+          <div className="login-links">
             <NavLink to="/register">
               Register here
             </NavLink>
 
-            <br />
-            <a href="/passwordchange/">Forgot Password?</a>
-          </p>
+            <a href="/passwordchange/">
+              Forgot Password?
+            </a>
+          </div>
         )}
       </div>
     </div>
