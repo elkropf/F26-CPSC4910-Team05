@@ -10,6 +10,13 @@ app_name = "accounts"
 
 urlpatterns = [
     path(
+        "api/admin/drivers/<int:driver_id>/drop/",
+        admin_api.drop_driver,
+        {"actor_role": "admin"},
+        name="admin_drop_driver",
+    ),
+
+    path(
         "api/sponsor/users/<int:user_id>/edit/",
         admin_api.edit_user,
         {"actor_role": "sponsor"},

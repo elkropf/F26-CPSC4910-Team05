@@ -420,38 +420,50 @@ def drop_driver_membership(driver, organization, actor):
 
 @require_POST
 @transaction.atomic
-def drop_driver(request, driver_id):
+def drop_driver(request, driver_id, actor_role=UserType.SPONSOR):
     if not request.user.is_authenticated:
         return error("Login required.", 401)
 
-    if not request.user.is_active:
+    if not request.user.is_active or request.user.user_type != actor_role:
         return error("Permission denied.", 403)
 
-    if request.user.user_type != UserType.SPONSOR:
-        return error("Sponsors only.", 403)
-
-    sponsor = Sponsor.objects.filter(
-        user=request.user,
-        organization__is_active=True
-    ).first()
-
-    if not sponsor:
-        return error("Organization not found.", 404)
-
     driver = Driver.objects.select_for_update().filter(
-        pk=driver_id,
-        memberships__organization=sponsor.organization
+        pk=driver_id
     ).first()
 
     if not driver:
-        return error("Driver not found in your organization.", 404)
+        return error("Driver not found.", 404)
 
-    if not drop_driver_membership(
-        driver, sponsor.organization, request.user
-    ):
+    memberships = driver.memberships.select_related("organization")
+
+    if actor_role == UserType.SPONSOR:
+        sponsor = Sponsor.objects.filter(
+            user=request.user,
+            organization__is_active=True
+        ).first()
+
+        if not sponsor:
+            return error("Organization not found.", 404)
+
+        memberships = memberships.filter(
+            organization=sponsor.organization
+        )
+
+    memberships = list(memberships)
+
+    if not memberships:
         return error("Driver membership not found.", 404)
 
-    return JsonResponse({"message": "Driver removed from organization."})
+    for membership in memberships:
+        drop_driver_membership(
+            driver,
+            membership.organization,
+            request.user
+        )
+
+    return JsonResponse({
+        "message": "Driver removed from organization."
+    })
 
 
 @require_POST
@@ -631,6 +643,17 @@ def delete_account(request, user_id):
     username = user.username
     try:
         with transaction.atomic():
+            if user.user_type == UserType.DRIVER:
+                driver = Driver.objects.select_for_update().filter(
+                    user=user
+                ).first()
+
+                if driver and driver.memberships.exists():
+                    return error(
+                        "Drop this driver from their sponsor before deleting.",
+                        409
+                    )
+
             user.delete()
             recorded_action = "admin.account_deleted" if request.user.user_type == UserType.ADMIN else "sponsor.account_deleted"
             record_event(action=recorded_action, actor=request.user,

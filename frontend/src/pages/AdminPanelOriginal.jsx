@@ -520,6 +520,21 @@ function Drivers() {
     });
   }
 
+  function drop(driver) {
+    if (!window.confirm(
+      `Remove ${driver.username} from their sponsor?`
+    )) return;
+
+    run(async () => {
+      const data = await apiRequest(
+        `/api/admin/drivers/${driver.driver_id}/drop/`,
+        "POST"
+      );
+
+      setMessage(data.message);
+    });
+  }
+
   function reset(driver) {
     if (!window.confirm(`Email a password reset link to ${driver.username}?`)) {
       return;
@@ -643,6 +658,13 @@ function Drivers() {
 
               <button disabled={busy} onClick={() => assign(d)}>
                 Assign Sponsor
+              </button>
+
+              <button
+                disabled={busy || !d.organizations.length}
+                onClick={() => drop(d)}
+              >
+                Drop from Sponsor
               </button>
 
               <button disabled={busy} onClick={() => reset(d)}>
