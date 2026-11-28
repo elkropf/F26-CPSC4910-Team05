@@ -75,6 +75,30 @@ export default function SponsorEbayPage() {
     }
   }
 
+  async function removeFromStore(product) {
+    if (!window.confirm(`Remove ${product.name} from your store?`)) {
+      return;
+    }
+
+    setError("");
+    setMessage("");
+    setSaving(`remove-${product.id}`);
+
+    try {
+      await apiRequest(
+        `/api/catalog/products/${product.id}/remove/`,
+        "POST"
+      );
+
+      await loadSavedProducts();
+      setMessage("Product removed from store.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(null);
+    }
+  }
+
   function formatPrice(price) {
     if (price == null) return "Price unavailable";
 
@@ -217,6 +241,16 @@ export default function SponsorEbayPage() {
               </p>
 
               <strong>{product.points} points</strong>
+
+              <div style={{ marginTop: 12 }}>
+                <button
+                  className="danger"
+                  disabled={saving !== null}
+                  onClick={() => removeFromStore(product)}
+                >
+                  Remove from Store
+                </button>
+              </div>
             </div>
           ))}
         </div>

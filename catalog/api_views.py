@@ -111,7 +111,7 @@ def products(request):
 
     products = []
 
-    for product in queryset.order_by("id"):
+    for product in queryset.filter(is_active=True).order_by("id"):
         available = refresh_ebay_product(product)
         data = _product_dict(product)
         data["available"] = available is True
@@ -226,7 +226,7 @@ def add_to_cart(request):
             status=404,
         )
 
-    if refresh_ebay_product(product) is not True:
+    if refresh_ebay_product(product, force=True) is not True:
         return JsonResponse(
             {"error": "Product is unavailable or could not be verified."},
             status=409,
