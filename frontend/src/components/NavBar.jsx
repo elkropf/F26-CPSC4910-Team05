@@ -1,4 +1,3 @@
-
 import { NavLink } from "react-router-dom";
 
 const menus = {
@@ -14,6 +13,7 @@ const menus = {
     ["Drivers", "/sponsor/drivers"],
     ["Points", "/sponsor/points"],
     ["Stores", "/sponsor/stores"],
+    ["Reports", "/sponsor/reports"],
   ],
 
   admin: [
