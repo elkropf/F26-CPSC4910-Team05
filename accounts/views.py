@@ -298,6 +298,61 @@ def api_profile(request):
                 status=400
             )
 
+        if data.get("action") == "change_password":
+            from django.contrib.auth.forms import PasswordChangeForm
+
+            if getattr(request, "view_as_admin", None) is not None:
+                return JsonResponse(
+                    {"error": "Password changes are blocked during View-As."},
+                    status=403
+                )
+
+            form = PasswordChangeForm(user, data)
+
+            if not form.is_valid():
+                errors = [
+                    str(error)
+                    for messages in form.errors.values()
+                    for error in messages
+                ]
+
+                return JsonResponse(
+                    {"error": " ".join(errors)},
+                    status=400
+                )
+
+            with transaction.atomic():
+                user = form.save()
+
+                organization = None
+
+                if user.user_type == UserType.SPONSOR:
+                    sponsor = Sponsor.objects.filter(user=user).first()
+                    if sponsor:
+                        organization = sponsor.organization
+
+                elif user.user_type == UserType.DRIVER:
+                    membership = DriverOrganization.objects.filter(
+                        driver__user=user
+                    ).first()
+                    if membership:
+                        organization = membership.organization
+
+                record_event(
+                    action="user.password_changed",
+                    actor=user,
+                    organization=organization,
+                    record_type="user",
+                    record_id=user.id,
+                    description="User changed their password."
+                )
+
+            update_session_auth_hash(request, user)
+
+            return JsonResponse({
+                "message": "Password changed successfully."
+            })
+
         first_name = str(data.get("first_name", user.first_name)).strip()
         last_name = str(data.get("last_name", user.last_name)).strip()
         email = str(data.get("email", user.email)).strip()
@@ -335,7 +390,10 @@ def api_profile(request):
         "username": user.username,
         "first_name": user.first_name,
         "last_name": user.last_name,
-        "email": user.email
+        "email": user.email,
+        "can_change_password": not bool(
+            getattr(request, "view_as_admin", None)
+        )
     })
 
 

@@ -102,6 +102,7 @@ export default function ProfilePage({ role }) {
         {message && <p role="status">{message}</p>}
         {error && <p className="error" role="alert">{error}</p>}
       </div>
+      {profile.can_change_password && <ChangePassword />}
       {role === "sponsor" && <OrganizationSettings />}
     </section>
   );
@@ -198,6 +199,107 @@ function OrganizationSettings() {
           </button>
         </form>
       )}
+
+      {message && <p>{message}</p>}
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+
+
+function ChangePassword() {
+  const [passwords, setPasswords] = useState({
+    old_password: "",
+    new_password1: "",
+    new_password2: ""
+  });
+
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  function change(e) {
+    setPasswords({
+      ...passwords,
+      [e.target.name]: e.target.value
+    });
+  }
+
+  async function save(e) {
+    e.preventDefault();
+    setMessage("");
+    setError("");
+
+    if (passwords.new_password1 !== passwords.new_password2) {
+      setError("New passwords do not match.");
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      await apiRequest(
+        "/api/auth/profile/",
+        "POST",
+        {
+          action: "change_password",
+          ...passwords
+        }
+      );
+
+      setPasswords({
+        old_password: "",
+        new_password1: "",
+        new_password2: ""
+      });
+
+      setMessage("Password changed successfully.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="card" style={{ marginTop: 20 }}>
+      <h2>Change Password</h2>
+
+      <form onSubmit={save}>
+        <label>Current Password</label>
+        <input
+          type="password"
+          name="old_password"
+          value={passwords.old_password}
+          onChange={change}
+          autoComplete="current-password"
+          required
+        />
+
+        <label>New Password</label>
+        <input
+          type="password"
+          name="new_password1"
+          value={passwords.new_password1}
+          onChange={change}
+          autoComplete="new-password"
+          required
+        />
+
+        <label>Confirm New Password</label>
+        <input
+          type="password"
+          name="new_password2"
+          value={passwords.new_password2}
+          onChange={change}
+          autoComplete="new-password"
+          required
+        />
+
+        <button disabled={saving}>
+          {saving ? "Saving..." : "Change Password"}
+        </button>
+      </form>
 
       {message && <p>{message}</p>}
       {error && <p className="error">{error}</p>}

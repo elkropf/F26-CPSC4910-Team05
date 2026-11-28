@@ -442,6 +442,11 @@ function AppContent() {
             }
           >
             <Route
+              path="/admin/profile"
+              element={<ProfilePage role="admin" />}
+            />
+
+            <Route
               path="/admin/dashboard"
               element={<AdminPanel view="dashboard" />}
             />

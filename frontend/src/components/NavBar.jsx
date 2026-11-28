@@ -18,6 +18,7 @@ const menus = {
 
   admin: [
     ["Dashboard", "/admin/dashboard"],
+    ["Profile", "/admin/profile"],
     ["Sponsors", "/admin/sponsors"],
     ["Drivers", "/admin/drivers"],
     ["Reports", "/admin/reports"],
