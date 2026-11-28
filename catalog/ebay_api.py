@@ -125,13 +125,15 @@ def ebay_search(request):
             price.get("currency") != "USD"
             or not price.get("value")
             or not item.get("title")
+            or not item.get("itemId")
         ):
             continue
 
         signed = signing.dumps(
             {
                 "title": item["title"],
-                "price": price["value"]
+                "price": price["value"],
+                "item_id": item["itemId"]
             },
             salt="ebay-catalog"
         )
@@ -175,6 +177,7 @@ def ebay_add(request):
             organization=sponsor.organization,
             product_name=item["title"],
             product_description="eBay reward",
+            ebay_item_id=item["item_id"],
             points_value=points,
         )
 

@@ -160,6 +160,9 @@ class Product(models.Model):
     blank=True
 )
     product_name = models.CharField(max_length=255)
+    ebay_item_id = models.CharField(max_length=255, blank=True, default="")
+    ebay_available = models.BooleanField(null=True, blank=True)
+    ebay_checked_at = models.DateTimeField(null=True, blank=True)
     product_description = models.TextField(blank=True)
     points_value = models.PositiveIntegerField()
     instock_quantity = models.PositiveIntegerField(default=0)
