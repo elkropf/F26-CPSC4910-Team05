@@ -16,7 +16,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from django.core.validators import validate_email
 
 from .audit import csv_text, record_event
@@ -165,53 +165,94 @@ def edit_user(request, user_id):
     return JsonResponse({"user": user_info(user)})
 
 
-@require_POST
-@admin_only
-def edit_organization(request, organization_id):
-    data = payload(request)
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
+def edit_organization(request, organization_id=None, actor_role=UserType.ADMIN):
+    if not request.user.is_authenticated:
+        return error("Login required.", 401)
 
-    if data is None:
-        return error("Invalid JSON.")
+    if not request.user.is_active or request.user.user_type != actor_role:
+        return error("Permission denied.", 403)
+
+    if actor_role == UserType.SPONSOR:
+        sponsor = Sponsor.objects.filter(
+            user=request.user,
+            organization__is_active=True
+        ).first()
+
+        if sponsor is None:
+            return error("Organization not found.", 404)
+
+        organization_id = sponsor.organization_id
 
     try:
         org = Organization.objects.get(id=organization_id)
     except Organization.DoesNotExist:
         return error("Organization not found.", 404)
 
-    name = data.get("name", "")
-    description = data.get("description", "")
+    if request.method == "POST":
+        data = payload(request)
 
-    if not isinstance(name, str) or not isinstance(description, str):
-        return error("Invalid information.")
+        if data is None:
+            return error("Invalid JSON.")
 
-    name = name.strip()
-    description = description.strip()
+        name = data.get("name", "")
+        description = data.get("description", "")
 
-    if not name:
-        return error("Organization name is required.")
+        if not isinstance(name, str) or not isinstance(description, str):
+            return error("Invalid information.")
 
-    if Organization.objects.filter(
-        organization_name__iexact=name
-    ).exclude(id=organization_id).exists():
-        return error("Organization name already exists.")
+        name = name.strip()
+        description = description.strip()
 
-    org.organization_name = name
-    org.organization_description = description
-    org.save()
+        if not name:
+            return error("Organization name is required.")
 
-    record_event(
-        action="admin.organization_updated",
-        actor=request.user,
-        organization=org,
-        record_type="organization",
-        record_id=org.id,
-        description=f"Updated organization {name}."
-    )
+        if Organization.objects.filter(
+            organization_name__iexact=name
+        ).exclude(id=organization_id).exists():
+            return error("Organization name already exists.")
+
+        rate = org.points_per_dollar
+
+        if "points_per_dollar" in data:
+            try:
+                field = Organization._meta.get_field("points_per_dollar")
+                rate = field.clean(data["points_per_dollar"], org)
+
+                if rate <= 0:
+                    return error("Points per dollar must be positive.")
+
+            except (ValidationError, InvalidOperation, ValueError, TypeError):
+                return error("Invalid points conversion rate.")
+
+        rate_changed = rate != org.points_per_dollar
+
+        org.organization_name = name
+        org.organization_description = description
+        org.points_per_dollar = rate
+        org.save()
+
+        if rate_changed:
+            Product.objects.filter(
+                organization=org
+            ).exclude(ebay_item_id="").update(ebay_checked_at=None)
+
+        record_event(
+            action=f"{actor_role}.organization_updated",
+            actor=request.user,
+            organization=org,
+            record_type="organization",
+            record_id=org.id,
+            description=f"Updated {name}. Points per dollar: {rate}."
+        )
 
     return JsonResponse({
-        "message": "Organization updated."
+        "message": "Organization updated." if request.method == "POST" else "",
+        "name": org.organization_name,
+        "description": org.organization_description,
+        "points_per_dollar": str(org.points_per_dollar),
     })
-
 
 
 def validate_new_user(data):

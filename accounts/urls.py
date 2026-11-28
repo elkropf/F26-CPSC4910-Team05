@@ -10,6 +10,13 @@ app_name = "accounts"
 
 urlpatterns = [
     path(
+        "api/sponsor/organization/",
+        admin_api.edit_organization,
+        {"actor_role": "sponsor"},
+        name="sponsor_organization",
+    ),
+
+    path(
         "api/sponsor/view-as/<int:user_id>/start/",
         admin_api.start_view_as,
         {"actor_role": "sponsor"},

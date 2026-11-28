@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "../api";
 
-export default function ProfilePage() {
+export default function ProfilePage({ role }) {
   const [profile, setProfile] = useState({
     username: "",
     first_name: "",
@@ -102,6 +102,105 @@ export default function ProfilePage() {
         {message && <p role="status">{message}</p>}
         {error && <p className="error" role="alert">{error}</p>}
       </div>
+      {role === "sponsor" && <OrganizationSettings />}
     </section>
+  );
+}
+
+
+function OrganizationSettings() {
+  const [organization, setOrganization] = useState(null);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    apiRequest("/api/sponsor/organization/")
+      .then(data => setOrganization(data))
+      .catch(err => setError(err.message));
+  }, []);
+
+  function change(e) {
+    setOrganization({
+      ...organization,
+      [e.target.name]: e.target.value
+    });
+  }
+
+  async function save(e) {
+    e.preventDefault();
+    setSaving(true);
+    setMessage("");
+    setError("");
+
+    try {
+      const data = await apiRequest(
+        "/api/sponsor/organization/",
+        "POST",
+        {
+          name: organization.name,
+          description: organization.description,
+          points_per_dollar: organization.points_per_dollar
+        }
+      );
+
+      setOrganization(data);
+      setMessage("Organization updated successfully.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="card" style={{ marginTop: 20 }}>
+      <h2>Organization Settings</h2>
+
+      {organization && (
+        <form onSubmit={save}>
+          <label>Organization Name</label>
+          <input
+            name="name"
+            value={organization.name}
+            onChange={change}
+            required
+          />
+
+          <label>Description</label>
+          <textarea
+            name="description"
+            value={organization.description}
+            onChange={change}
+          />
+
+          <label>Points Per Dollar</label>
+          <input
+            type="number"
+            name="points_per_dollar"
+            min="0.0001"
+            max="99999999.9999"
+            step="0.0001"
+            value={organization.points_per_dollar}
+            onChange={change}
+            required
+          />
+
+          {Number(organization.points_per_dollar) > 0 && (
+            <p>
+              1 point = $
+              {(1 / Number(organization.points_per_dollar)).toFixed(6)}
+            </p>
+          )}
+
+          <button disabled={saving}>
+            {saving ? "Saving..." : "Save Organization Settings"}
+          </button>
+        </form>
+      )}
+
+      {message && <p>{message}</p>}
+      {error && <p className="error">{error}</p>}
+    </div>
   );
 }

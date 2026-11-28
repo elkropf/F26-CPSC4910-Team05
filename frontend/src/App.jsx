@@ -420,7 +420,7 @@ function AppContent() {
             />
             <Route
               path="/sponsor/profile"
-              element={<ProfilePage />}
+              element={<ProfilePage role="sponsor" />}
             />
             <Route
               path="/sponsor/bulk-import"
