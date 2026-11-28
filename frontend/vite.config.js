@@ -11,9 +11,13 @@ export default defineConfig(({ command }) => ({
 
   server: {
     proxy: {
+      "/account/setup": {
+        target: "http://127.0.0.1:8000",
+        changeOrigin: false,
+      },
       "/passwordchange": {
         target: "http://127.0.0.1:8000",
-        changeOrigin: true,
+        changeOrigin: false,
       },
       "/api": {
         target: "http://127.0.0.1:8000",

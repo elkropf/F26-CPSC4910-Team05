@@ -1,3 +1,8 @@
+import {
+  ForgotPasswordPage,
+  ResetPasswordPage
+} from "./pages/PasswordResetPage";
+
 
 import AppLayout from "./layouts/AppLayout";
 import Navbar from "./components/NavBar";
@@ -196,9 +201,7 @@ function LoginPage({ onLogin }) {
               Register here
             </NavLink>
 
-            <a href="/passwordchange/">
-              Forgot Password?
-            </a>
+            <NavLink to="/forgot-password">Forgot Password?</NavLink>
           </div>
         )}
       </div>
@@ -269,6 +272,16 @@ function AppContent() {
       )}
 
       <Routes>
+        <Route
+          path="/forgot-password"
+          element={<ForgotPasswordPage />}
+        />
+
+        <Route
+          path="/reset-password/:uid"
+          element={<ResetPasswordPage />}
+        />
+
         {/* Login and Register */}
 
         <Route

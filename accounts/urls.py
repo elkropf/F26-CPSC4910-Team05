@@ -152,7 +152,7 @@ urlpatterns = [
     path("registering/", views.register, name="register"),
     path(
         "passwordchange/",
-        PasswordResetView.as_view(
+        views.ReactPasswordResetView.as_view(
             template_name="password_change.html",
             email_template_name="password_reset_email.txt",
             subject_template_name="password_reset_subject.txt",
@@ -179,7 +179,7 @@ urlpatterns = [
     # Temporary password for emailed account setup
     path(
         "account/setup/<uidb64>/<token>/",
-        views.AuditedPasswordResetConfirmView.as_view(
+        views.ReactPasswordResetConfirmView.as_view(
             template_name="account_setup.html",
             success_url=reverse_lazy("accounts:login_page"),
         ),

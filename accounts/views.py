@@ -1803,3 +1803,66 @@ def api_audit_logs_download(request):
             log.timestamp.isoformat(),
         ])
     return response
+
+from django.contrib.auth.views import PasswordResetView as DjangoPasswordResetView
+
+
+class ReactResetMixin:
+    def wants_json(self):
+        return "application/json" in self.request.headers.get("Accept", "")
+
+    def form_invalid(self, form):
+        if self.wants_json():
+            errors = [
+                str(error)
+                for messages in form.errors.values()
+                for error in messages
+            ]
+
+            return JsonResponse(
+                {"error": " ".join(errors)},
+                status=400
+            )
+
+        return super().form_invalid(form)
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+
+        if self.wants_json():
+            return JsonResponse({"success": True})
+
+        return response
+
+
+class ReactPasswordResetView(ReactResetMixin, DjangoPasswordResetView):
+    def get(self, request, *args, **kwargs):
+        return HttpResponseRedirect("/app/forgot-password")
+
+
+class ReactPasswordResetConfirmView(
+    ReactResetMixin,
+    AuditedPasswordResetConfirmView
+):
+    def render_to_response(self, context, **response_kwargs):
+        valid = bool(context.get("validlink"))
+
+        if self.wants_json():
+            if self.request.method == "POST":
+                return JsonResponse(
+                    {"error": "Invalid or expired reset link."},
+                    status=400
+                )
+
+            return JsonResponse({"valid": valid})
+
+        if self.request.method == "GET":
+            uid = self.kwargs["uidb64"] if valid else "invalid"
+
+            return HttpResponseRedirect(
+                f"/app/reset-password/{uid}"
+            )
+
+        return super().render_to_response(
+            context, **response_kwargs
+        )
