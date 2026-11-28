@@ -47,6 +47,7 @@ export default function CatalogPage({ role }) {
       await refreshCart();
     } catch (err) {
       setError(err.message);
+      await refreshCart().catch(() => {});
     } finally {
       setBusy(false);
     }
@@ -66,9 +67,10 @@ export default function CatalogPage({ role }) {
             <h3>{product.name}</h3>
             <p>{product.description || "Reward product"}</p>
             <strong>{product.points} points</strong>
+            {product.available === false && <p>Currently unavailable</p>}
             {role === "driver" && (
               <p>
-                <button disabled={busy} onClick={() => perform(() =>
+                <button disabled={busy || product.available === false} onClick={() => perform(() =>
                   apiRequest("/api/catalog/cart/add/", "POST", { product_id: product.id })
                 )}>Add to Cart</button>
               </p>

@@ -1,3 +1,6 @@
+from datetime import timedelta
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 import json
 import os
@@ -5,7 +8,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from decimal import Decimal, InvalidOperation
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import urlencode, quote
 from urllib.request import Request, urlopen
 import base64
 
@@ -196,3 +199,95 @@ def ebay_add(request):
     return JsonResponse({
         "message": f"Added {product.product_name} to catalog."
     }, status=201)
+
+
+def refresh_ebay_product(product, force=False):
+    if not product.is_active:
+        return False
+
+    if not product.ebay_item_id:
+        return True
+
+    now = timezone.now()
+
+    if not force and product.ebay_checked_at:
+        if now - product.ebay_checked_at < timedelta(minutes=5):
+            return product.ebay_available is True
+
+    try:
+        token = get_ebay_token()
+
+        url = (
+            "https://api.ebay.com/buy/browse/v1/item/"
+            + quote(product.ebay_item_id, safe="")
+            + "?fieldgroups=COMPACT"
+        )
+
+        req = Request(url, headers={
+            "Authorization": "Bearer " + token,
+            "X-EBAY-C-MARKETPLACE-ID": "EBAY_US",
+        })
+
+        try:
+            with urlopen(req, timeout=10) as response:
+                item = json.load(response)
+
+        except HTTPError as exc:
+            if exc.code != 404:
+                raise
+
+            product.ebay_available = False
+            product.ebay_checked_at = now
+            product.save(update_fields=[
+                "ebay_available", "ebay_checked_at"
+            ])
+            return False
+
+        statuses = {
+            entry.get("estimatedAvailabilityStatus")
+            for entry in item.get("estimatedAvailabilities", [])
+        }
+
+        available = bool(
+            statuses & {"IN_STOCK", "LIMITED_STOCK"}
+        )
+
+        end_date = item.get("itemEndDate")
+
+        if end_date and parse_datetime(end_date) <= now:
+            available = False
+
+        price = item.get("price", {})
+
+        if price.get("currency") != "USD":
+            return None
+
+        value = Decimal(price["value"])
+
+        if not value.is_finite() or value <= 0:
+            return None
+
+        points = round(
+            value * Decimal(str(product.organization.points_per_dollar))
+        )
+
+        if not 0 < points <= 4294967295:
+            return None
+
+        product.points_value = points
+        product.ebay_available = available
+        product.ebay_checked_at = now
+
+        product.save(update_fields=[
+            "points_value",
+            "ebay_available",
+            "ebay_checked_at",
+        ])
+
+        return available
+
+    except (
+        URLError, TimeoutError, ValueError,
+        TypeError, KeyError, InvalidOperation
+    ):
+        return None

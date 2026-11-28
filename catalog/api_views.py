@@ -1,3 +1,4 @@
+from .ebay_api import refresh_ebay_product
 
 
 import json
@@ -108,12 +109,15 @@ def products(request):
             status=403,
         )
 
-    return JsonResponse({
-        "products": [
-            _product_dict(product)
-            for product in queryset.order_by("id")
-        ]
-    })
+    products = []
+
+    for product in queryset.order_by("id"):
+        available = refresh_ebay_product(product)
+        data = _product_dict(product)
+        data["available"] = available is True
+        products.append(data)
+
+    return JsonResponse({"products": products})
 
 
 @require_GET
@@ -216,6 +220,12 @@ def add_to_cart(request):
         return JsonResponse(
             {"error": "Product not found in your sponsor's store."},
             status=404,
+        )
+
+    if refresh_ebay_product(product) is not True:
+        return JsonResponse(
+            {"error": "Product is unavailable or could not be verified."},
+            status=409,
         )
 
     order = (
@@ -328,6 +338,39 @@ def checkout(request):
         return JsonResponse(
             {"error": "This cart is not for your assigned sponsor."},
             status=403,
+        )
+
+    items = list(order.items.select_related("product"))
+    updated_prices = []
+    total_points = 0
+
+    for item in items:
+        product = item.product
+
+        if refresh_ebay_product(product, force=True) is not True:
+            return JsonResponse(
+                {"error": f"{product.product_name} is unavailable or could not be verified."},
+                status=409,
+            )
+
+        cost = product.points_value if product.ebay_item_id else item.points_cost
+
+        if cost != item.points_cost:
+            updated_prices.append((item, cost))
+
+        total_points += cost * item.quantity
+
+    if updated_prices:
+        for item, cost in updated_prices:
+            item.points_cost = cost
+            item.save(update_fields=["points_cost"])
+
+        order.total_points = total_points
+        order.save(update_fields=["total_points"])
+
+        return JsonResponse(
+            {"error": "Product prices changed. Review your updated cart and try again."},
+            status=409,
         )
 
     points = (
