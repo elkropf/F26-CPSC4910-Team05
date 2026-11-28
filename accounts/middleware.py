@@ -137,6 +137,8 @@ class AdminViewAsMiddleware:
                 r"/api/catalog/ebay/add/",
                 r"/api/catalog/products/\d+/remove/",
                 r"/api/sponsor/organization/",
+                r"/api/sponsor/users/\d+/edit/",
+                r"/api/sponsor/drivers/\d+/drop/",
                 r"/api/users/bulk-import/",
                 r"/api/users/\d+/setup/resend/",
             ]

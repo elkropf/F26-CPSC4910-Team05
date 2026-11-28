@@ -20,6 +20,7 @@ from django.views.decorators.http import require_GET, require_POST, require_http
 from django.core.validators import validate_email
 
 from .audit import csv_text, record_event
+from .notifications import create_notification
 from .models import (
     Admin, Application, ApplicationStatus, Driver, DriverOrganization,
     Order, Organization, Points, Product, Sponsor, User, UserType,
@@ -112,8 +113,13 @@ def directory(request):
 
 
 @require_POST
-@admin_only
-def edit_user(request, user_id):
+def edit_user(request, user_id, actor_role=UserType.ADMIN):
+    if not request.user.is_authenticated:
+        return error("Login required.", 401)
+
+    if not request.user.is_active or request.user.user_type != actor_role:
+        return error("Permission denied.", 403)
+
     data = payload(request)
 
     if data is None:
@@ -123,6 +129,28 @@ def edit_user(request, user_id):
         user = User.objects.get(pk=user_id)
     except User.DoesNotExist:
         return error("User not found.", 404)
+
+    organization = None
+
+    if actor_role == UserType.SPONSOR:
+        sponsor = Sponsor.objects.filter(
+            user=request.user,
+            organization__is_active=True
+        ).first()
+
+        if not sponsor or user.user_type != UserType.DRIVER:
+            return error("Permission denied.", 403)
+
+        organization = sponsor.organization
+
+        if not DriverOrganization.objects.filter(
+            driver__user=user,
+            organization=organization
+        ).exists():
+            return error("Driver not found in your organization.", 404)
+
+        if "email" in data:
+            return error("Drivers must change their own email address.", 403)
 
     updates = {}
 
@@ -155,7 +183,8 @@ def edit_user(request, user_id):
     user.save(update_fields=list(updates))
 
     record_event(
-        action="admin.user_updated",
+        action=f"{actor_role}.user_updated",
+        organization=organization,
         actor=request.user,
         record_type="user",
         record_id=user.id,
@@ -351,6 +380,80 @@ def update_fee(request, sponsor_id):
     return JsonResponse({"sponsor": sponsor_info(sponsor)})
 
 
+def drop_driver_membership(driver, organization, actor):
+    removed, _ = DriverOrganization.objects.filter(
+        driver=driver,
+        organization=organization
+    ).delete()
+
+    if not removed:
+        return False
+
+    Application.objects.filter(
+        driver=driver,
+        organization=organization,
+        application_status=ApplicationStatus.APPROVED
+    ).update(
+        application_status=ApplicationStatus.REJECTED,
+        rejection_reason="Removed from sponsor organization.",
+        review_date=timezone.now()
+    )
+
+    create_notification(
+        user=driver.user,
+        organization=organization,
+        notification_type="sponsor_removed",
+        message=f"You have been removed from {organization.organization_name}."
+    )
+
+    record_event(
+        action="driver.organization_removed",
+        actor=actor,
+        organization=organization,
+        record_type="driver",
+        record_id=driver.pk,
+        description=f"Removed {driver.user.username} from sponsor organization."
+    )
+
+    return True
+
+
+@require_POST
+@transaction.atomic
+def drop_driver(request, driver_id):
+    if not request.user.is_authenticated:
+        return error("Login required.", 401)
+
+    if not request.user.is_active:
+        return error("Permission denied.", 403)
+
+    if request.user.user_type != UserType.SPONSOR:
+        return error("Sponsors only.", 403)
+
+    sponsor = Sponsor.objects.filter(
+        user=request.user,
+        organization__is_active=True
+    ).first()
+
+    if not sponsor:
+        return error("Organization not found.", 404)
+
+    driver = Driver.objects.select_for_update().filter(
+        pk=driver_id,
+        memberships__organization=sponsor.organization
+    ).first()
+
+    if not driver:
+        return error("Driver not found in your organization.", 404)
+
+    if not drop_driver_membership(
+        driver, sponsor.organization, request.user
+    ):
+        return error("Driver membership not found.", 404)
+
+    return JsonResponse({"message": "Driver removed from organization."})
+
+
 @require_POST
 @admin_only
 def assign_driver(request, driver_id):
@@ -371,8 +474,18 @@ def assign_driver(request, driver_id):
             return error("Sponsor must belong to an active organization.")
         # DriverOrganization permits multiple orgs in main. The administrator
         # assignment keeps exactly one membership, preserving old Points/Orders.
-        DriverOrganization.objects.filter(driver=driver).exclude(
-            organization=sponsor.organization).delete()
+        old_memberships = DriverOrganization.objects.filter(
+            driver=driver
+        ).exclude(
+            organization=sponsor.organization
+        ).select_related("organization")
+
+        for membership in list(old_memberships):
+            drop_driver_membership(
+                driver,
+                membership.organization,
+                request.user
+            )
         DriverOrganization.objects.get_or_create(driver=driver, organization=sponsor.organization)
         Application.objects.filter(driver=driver, application_status=ApplicationStatus.APPROVED).exclude(
             organization=sponsor.organization).update(
@@ -436,6 +549,17 @@ def send_driver_reset(request, driver_id):
         driver = Driver.objects.select_related("user").get(pk=driver_id)
     except Driver.DoesNotExist:
         return error("Driver not found.", 404)
+    if request.user.user_type == UserType.SPONSOR:
+        sponsor = Sponsor.objects.filter(
+            user=request.user,
+            organization__is_active=True
+        ).first()
+
+        if not sponsor or not driver.memberships.filter(
+            organization=sponsor.organization
+        ).exists():
+            return error("Driver not found in your organization.", 404)
+
     user = driver.user
     if not user.email:
         return error("Driver has no email address. Add one before requesting a reset.")
@@ -464,6 +588,7 @@ def send_driver_reset(request, driver_id):
 
 
 @require_POST
+@admin_only
 def account_status(request, user_id):
     if not request.user.is_authenticated:
         return JsonResponse({"error": "Login required."}, status=401)
@@ -488,6 +613,7 @@ def account_status(request, user_id):
 
 
 @require_POST
+@admin_only
 def delete_account(request, user_id):
     if not request.user.is_authenticated:
         return JsonResponse({"error": "Login required."}, status=401)

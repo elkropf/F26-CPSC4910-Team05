@@ -1082,6 +1082,9 @@ def api_sponsor_point_tracking(request):
         "drivers": [
             {
                 "driver_id": driver.id,
+                "user_id": driver.user_id,
+                "first_name": driver.user.first_name,
+                "last_name": driver.user.last_name,
                 "username": driver.user.username,
                 "name": driver.user.get_full_name() or driver.user.username,
                 "points_balance": balances.get(driver.id, 0),

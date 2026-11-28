@@ -445,6 +445,55 @@ export function SponsorDriversPage() {
 
   const [viewError, setViewError] = useState("");
 
+  async function editDriver(driver) {
+    const firstName = window.prompt(
+      "First name:", driver.first_name || ""
+    );
+
+    if (firstName === null) return;
+
+    const lastName = window.prompt(
+      "Last name:", driver.last_name || ""
+    );
+
+    if (lastName === null) return;
+
+    setViewError("");
+
+    try {
+      await apiRequest(
+        `/api/sponsor/users/${driver.user_id}/edit/`,
+        "POST",
+        { first_name: firstName, last_name: lastName }
+      );
+
+      refresh();
+    } catch (err) {
+      setViewError(err.message);
+    }
+  }
+
+  async function dropDriver(driver) {
+    if (!window.confirm(
+      `Remove ${driver.username} from your organization?`
+    )) {
+      return;
+    }
+
+    setViewError("");
+
+    try {
+      await apiRequest(
+        `/api/sponsor/drivers/${driver.driver_id}/drop/`,
+        "POST"
+      );
+
+      refresh();
+    } catch (err) {
+      setViewError(err.message);
+    }
+  }
+
   async function startViewAs(driverId) {
     try {
       await apiRequest(
@@ -507,6 +556,22 @@ export function SponsorDriversPage() {
                         >
                           Manage Points
                         </Link>
+
+                        <div style={{ marginTop: 8 }}>
+                          <button
+                            onClick={() => editDriver(driver)}
+                            style={{ marginRight: 8 }}
+                          >
+                            Edit
+                          </button>
+
+                          <button
+                            onClick={() => dropDriver(driver)}
+                            className="danger"
+                          >
+                            Drop
+                          </button>
+                        </div>
                       </td>
 
                       <td style={{ textAlign: "right" }}>
