@@ -109,12 +109,19 @@ def products(request):
             status=403,
         )
 
+    if request.user.user_type == "driver":
+        queryset = queryset.filter(
+            family_friendly_approved=True
+        ).exclude(ebay_item_id="")
+
     products = []
 
     for product in queryset.filter(is_active=True).order_by("id"):
         available = refresh_ebay_product(product)
         data = _product_dict(product)
         data["available"] = available is True
+        data["family_friendly_approved"] = product.family_friendly_approved
+        data["ebay_linked"] = bool(product.ebay_item_id)
         products.append(data)
 
     return JsonResponse({"products": products})

@@ -135,6 +135,7 @@ class AdminViewAsMiddleware:
                 r"/api/applications/\d+/review/",
                 r"/api/drivers/\d+/points/change/",
                 r"/api/catalog/ebay/add/",
+                r"/api/catalog/products/\d+/approve/",
                 r"/api/catalog/products/\d+/remove/",
                 r"/api/sponsor/organization/",
                 r"/api/sponsor/users/\d+/edit/",

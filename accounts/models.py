@@ -161,6 +161,7 @@ class Product(models.Model):
 )
     product_name = models.CharField(max_length=255)
     ebay_item_id = models.CharField(max_length=255, blank=True, default="")
+    family_friendly_approved = models.BooleanField(default=False)
     ebay_available = models.BooleanField(null=True, blank=True)
     ebay_checked_at = models.DateTimeField(null=True, blank=True)
     product_description = models.TextField(blank=True)

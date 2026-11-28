@@ -5,6 +5,11 @@ from . import order_cancel_api
 
 urlpatterns = [
     path(
+        "products/<int:item_id>/approve/",
+        ebay_api.approve_product,
+        name="api_approve_product"
+    ),
+    path(
         "products/<int:item_id>/remove/",
         views.remove_from_catalog,
         name="api_remove_product"

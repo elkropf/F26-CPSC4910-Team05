@@ -17,6 +17,7 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_GET, require_POST
 
 from accounts.models import Product, Sponsor
+from accounts.audit import record_event
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
@@ -37,6 +38,11 @@ def sponsor_for(request):
         return None, JsonResponse({
             "error": "Your sponsor needs an organization assigned."
         }, status=400)
+
+    if not request.user.is_active or not sponsor.organization.is_active:
+        return None, JsonResponse({
+            "error": "Account or organization is inactive."
+        }, status=403)
 
     return sponsor, None
 
@@ -161,6 +167,11 @@ def ebay_add(request):
     try:
         body = json.loads(request.body)
 
+        if body.get("family_friendly_approved") is not True:
+            return JsonResponse({
+                "error": "Confirm this product is suitable for G/PG audiences."
+            }, status=400)
+
         item = signing.loads(
             body["token"],
             salt="ebay-catalog",
@@ -181,6 +192,7 @@ def ebay_add(request):
             product_name=item["title"],
             product_description="eBay reward",
             ebay_item_id=item["item_id"],
+            family_friendly_approved=True,
             points_value=points,
         )
 
@@ -196,6 +208,15 @@ def ebay_add(request):
             "error": "Invalid or expired selection. Search again."
         }, status=400)
 
+    record_event(
+        action="catalog.product_approved",
+        actor=request.user,
+        organization=sponsor.organization,
+        record_type="product",
+        record_id=product.pk,
+        description=f"Approved and added {product.product_name}."
+    )
+
     return JsonResponse({
         "message": f"Added {product.product_name} to catalog."
     }, status=201)
@@ -205,8 +226,11 @@ def refresh_ebay_product(product, force=False):
     if not product.is_active:
         return False
 
+    if not product.family_friendly_approved:
+        return False
+
     if not product.ebay_item_id:
-        return True
+        return False
 
     now = timezone.now()
 
@@ -291,3 +315,57 @@ def refresh_ebay_product(product, force=False):
         TypeError, KeyError, InvalidOperation
     ):
         return None
+
+
+@require_POST
+def approve_product(request, item_id):
+    sponsor, error = sponsor_for(request)
+
+    if error is not None:
+        return error
+
+    product = Product.objects.filter(
+        pk=item_id,
+        organization=sponsor.organization,
+        is_active=True
+    ).first()
+
+    if product is None:
+        return JsonResponse({
+            "error": "Product not found in your catalog."
+        }, status=404)
+
+    try:
+        data = json.loads(request.body)
+
+        if data.get("family_friendly_approved") is not True:
+            raise ValueError
+
+    except (ValueError, AttributeError, TypeError):
+        return JsonResponse({
+            "error": "Product approval is required."
+        }, status=400)
+
+    if not product.ebay_item_id:
+        return JsonResponse({
+            "error": "Search eBay and re-add this product first."
+        }, status=400)
+
+    product.family_friendly_approved = True
+    product.ebay_checked_at = None
+
+    product.save(update_fields=[
+        "family_friendly_approved",
+        "ebay_checked_at"
+    ])
+
+    record_event(
+        action="catalog.product_approved",
+        actor=request.user,
+        organization=sponsor.organization,
+        record_type="product",
+        record_id=product.pk,
+        description=f"Approved {product.product_name} for G/PG audiences."
+    )
+
+    return JsonResponse({"message": "Product approved."})
