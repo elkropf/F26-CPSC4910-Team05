@@ -315,6 +315,7 @@ export function PointsPage() {
   const [driverId, setDriverId] = useState(selectedFromLink);
   const [points, setPoints] = useState("");
   const [reason, setReason] = useState("");
+  const [weekly, setWeekly] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -333,7 +334,9 @@ export function PointsPage() {
     const amount = Number(points);
 
     if (!driverId || !Number.isInteger(amount) ||
-        amount === 0 || !reason.trim()) {
+        amount === 0 ||
+        (weekly && (amount < 1 || amount > 100000)) ||
+        (!weekly && !reason.trim())) {
       setMessage("Please fill out all fields correctly.");
       return;
     }
@@ -346,7 +349,8 @@ export function PointsPage() {
         "POST",
         {
           points_changed: amount,
-          reason: reason.trim()
+          reason: reason.trim(),
+          weekly_reward: weekly
         }
       );
 
@@ -401,16 +405,36 @@ export function PointsPage() {
               required
             />
 
-            <label>Reason</label>
-            <textarea
-              value={reason}
-              onChange={e => setReason(e.target.value)}
-              placeholder="Enter reason"
-              required
-            />
+            <label>
+              <input
+                type="checkbox"
+                checked={weekly}
+                onChange={e => setWeekly(e.target.checked)}
+                style={{ width: "auto", marginRight: 8 }}
+              />
+              Weekly Performance Reward
+            </label>
+
+            {weekly ? (
+              <p>
+                Confirm that this driver qualifies for this week's
+                performance reward. Only one weekly reward is allowed.
+              </p>
+            ) : (
+              <>
+                <label>Reason</label>
+                <textarea
+                  value={reason}
+                  onChange={e => setReason(e.target.value)}
+                  placeholder="Enter reason"
+                  required
+                />
+              </>
+            )}
 
             <button type="submit" disabled={busy}>
-              {busy ? "Saving..." : "Update Points"}
+              {busy ? "Saving..." :
+                weekly ? "Award Weekly Points" : "Update Points"}
             </button>
           </form>
         )}

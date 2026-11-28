@@ -5,7 +5,9 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from accounts.models import Driver, Organization, pointLog
-from accounts.bulk_import import apply_import_points
+from accounts.bulk_import import (
+    apply_weekly_points, weekly_reward_reason, ImportRowError
+)
 
 
 class Command(BaseCommand):
@@ -47,7 +49,7 @@ class Command(BaseCommand):
         except ValueError:
             raise CommandError("Use YYYY-Www for the week.")
 
-        reason = f"Weekly performance award [{week}]"
+        reason = weekly_reward_reason(week)
 
         for username in set(options["eligible_usernames"]):
             with transaction.atomic():
@@ -62,11 +64,19 @@ class Command(BaseCommand):
                     self.stdout.write(f"Invalid driver: {username}")
                     continue
 
-                if pointLog.objects.filter(
-                    driver=driver,
-                    organization=organization,
-                    action=reason
-                ).exists():
+                try:
+                    awarded = apply_weekly_points(
+                        driver,
+                        organization,
+                        amount,
+                        reason,
+                        dry_run=options["dry_run"]
+                    )
+                except ImportRowError as exc:
+                    self.stdout.write(str(exc))
+                    continue
+
+                if not awarded:
                     self.stdout.write(f"Already rewarded: {username}")
                     continue
 
@@ -75,14 +85,6 @@ class Command(BaseCommand):
                         f"DRY RUN: {username} receives {amount} points"
                     )
                     continue
-
-                apply_import_points(
-                    driver,
-                    organization,
-                    amount,
-                    reason,
-                    None
-                )
 
                 self.stdout.write(
                     self.style.SUCCESS(

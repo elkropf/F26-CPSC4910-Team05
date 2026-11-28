@@ -19,7 +19,12 @@ from .models import (Application, ApplicationStatus, BulkImportJob, Driver, Driv
 from django.utils import timezone
 from datetime import date, datetime, time, timedelta
 from django.http import StreamingHttpResponse
-from .bulk_import import process_import_file
+from .bulk_import import (
+    process_import_file,
+    apply_weekly_points,
+    weekly_reward_reason,
+    ImportRowError
+)
 from django.db.models import Q
 from .account_setup import send_account_setup_email
 from django.http import FileResponse
@@ -767,7 +772,18 @@ def api_change_points(request, driver_id):
             status=400,
         )
 
-    reason = data.get("reason", "")
+    weekly = data.get("weekly_reward", False)
+
+    if not isinstance(weekly, bool):
+        return JsonResponse(
+            {"error": "Invalid weekly reward option."},
+            status=400
+        )
+
+    reason = (
+        weekly_reward_reason()
+        if weekly else data.get("reason", "")
+    )
     if not isinstance(reason, str):
         return JsonResponse({"error": "Reason must be text."}, status=400)
     reason = reason.strip()
@@ -795,6 +811,47 @@ def api_change_points(request, driver_id):
                 {"error": "Driver not found in your organization."},
                 status=404,
             )
+
+        if weekly:
+            if not request.user.is_active:
+                return JsonResponse(
+                    {"error": "Account is inactive."},
+                    status=403
+                )
+
+            try:
+                awarded = apply_weekly_points(
+                    driver,
+                    sponsor.organization,
+                    points_changed,
+                    reason,
+                    getattr(request, "view_as_admin", None)
+                    or request.user
+                )
+            except ImportRowError as exc:
+                return JsonResponse(
+                    {"error": str(exc)},
+                    status=400
+                )
+
+            if not awarded:
+                return JsonResponse(
+                    {"error": "Driver already received this week's reward."},
+                    status=409
+                )
+
+            balance = Points.objects.get(
+                driver=driver,
+                organization=sponsor.organization
+            )
+
+            return JsonResponse({
+                "message": "Weekly performance reward awarded.",
+                "driver_id": driver.id,
+                "points_balance": balance.points_balance,
+                "points_changed": points_changed,
+                "reason": reason
+            })
 
         balance, _ = Points.objects.select_for_update().get_or_create(
             driver=driver,
