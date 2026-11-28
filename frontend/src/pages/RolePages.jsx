@@ -466,8 +466,8 @@ export function SponsorDriversPage() {
       </div>
 
       <p>Total Drivers: {drivers.length}</p>
-      {viewError && <p className="error">{viewError}</p>}
 
+      {viewError && <p className="error">{viewError}</p>}
       {loading && <p>Loading drivers...</p>}
       {error && <p className="error">{error}</p>}
 
@@ -484,6 +484,9 @@ export function SponsorDriversPage() {
                     <th>Username</th>
                     <th>Points</th>
                     <th>Action</th>
+                    <th style={{ textAlign: "right" }}>
+                      View-As
+                    </th>
                   </tr>
                 </thead>
 
@@ -497,14 +500,21 @@ export function SponsorDriversPage() {
                           driver.points_balance ?? 0
                         ).toLocaleString()}
                       </td>
+
                       <td>
                         <Link
                           to={`/sponsor/points?driver=${driver.driver_id}`}
                         >
                           Manage Points
                         </Link>
-                        {" "}
-                        <button onClick={() => startViewAs(driver.driver_id)}>
+                      </td>
+
+                      <td style={{ textAlign: "right" }}>
+                        <button
+                          onClick={() =>
+                            startViewAs(driver.driver_id)
+                          }
+                        >
                           View as Driver / Purchase
                         </button>
                       </td>
