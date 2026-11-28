@@ -419,11 +419,16 @@ def checkout(request):
     order.order_status = OrderStatus.PROCESSING
     order.save(update_fields=["order_status"])
 
+    summary = ", ".join(
+        f"{item.quantity}x {item.product.product_name}"
+        for item in items
+    )
+
     create_notification(
         user=driver.user,
         notification_type="order",
         organization=order.organization,
-        message=f"Order #{order.id} placed for {total} points."
+        message=f"Order #{order.id} placed: {summary}. Total: {total} points."
     )
 
     sponsors = Sponsor.objects.filter(
