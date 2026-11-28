@@ -1835,7 +1835,33 @@ class ReactResetMixin:
         return response
 
 
+from django import forms
+from django.contrib.auth.forms import PasswordResetForm
+
+
+class UsernamePasswordResetForm(PasswordResetForm):
+    email = None
+
+    username = forms.CharField(max_length=150)
+
+    def get_users(self, username):
+        users = User.objects.filter(
+            username=username,
+            is_active=True
+        )
+
+        for user in users:
+            if user.email and user.has_usable_password():
+                yield user
+
+    def save(self, *args, **kwargs):
+        self.cleaned_data["email"] = self.cleaned_data["username"]
+        return super().save(*args, **kwargs)
+
+
 class ReactPasswordResetView(ReactResetMixin, DjangoPasswordResetView):
+    form_class = UsernamePasswordResetForm
+
     def get(self, request, *args, **kwargs):
         return HttpResponseRedirect("/app/forgot-password")
 

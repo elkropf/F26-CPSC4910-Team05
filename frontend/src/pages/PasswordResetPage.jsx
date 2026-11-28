@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { apiRequest } from "../api";
 
 export function ForgotPasswordPage() {
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
@@ -17,7 +17,7 @@ export function ForgotPasswordPage() {
       const result = await apiRequest(
         "/passwordchange/",
         "POST",
-        new URLSearchParams({ email })
+        new URLSearchParams({ username })
       );
 
       if (!result.success) {
@@ -40,22 +40,22 @@ export function ForgotPasswordPage() {
 
         {sent ? (
           <p>
-            If an account exists with that email address,
+            If an account exists with that username,
             a password reset link has been sent.
             Please check your inbox.
           </p>
         ) : (
           <>
-            <p>Enter your email to reset your password.</p>
+            <p>Enter your username to receive a password reset link.</p>
 
             <form onSubmit={submit}>
-              <label htmlFor="reset-email">Email Address</label>
+              <label htmlFor="reset-username">Username</label>
               <input
-                id="reset-email"
-                type="email"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                autoComplete="email"
+                id="reset-username"
+                type="text"
+                value={username}
+                onChange={e => setUsername(e.target.value)}
+                autoComplete="username"
                 required
               />
 
