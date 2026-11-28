@@ -1,3 +1,4 @@
+from django.contrib.auth.views import PasswordResetConfirmView
 from django.core.validators import validate_email
 from django.core.management import call_command
 from django.views.decorators.http import require_http_methods
@@ -1493,54 +1494,29 @@ def register(request):
     link = "accounts:sponsor_homepage" if user_type == "Sponsor" else "accounts:driver_homepage"
     return HttpResponseRedirect(reverse(link))
 
-def password_change_page(request):
-    return render(request, "password_change.html")
-
 @csrf_protect
 @require_POST
 def change_password(request):
-    username = request.POST.get("user_in", "").strip()
-    password = request.POST.get("pass_in", "")
-    password_conf = request.POST.get("pass_confirm", "")
+    return HttpResponseRedirect(
+        reverse("accounts:password_change_page")
+    )
 
-    if not username or not password or not password_conf:
-        return render(
-            request,
-            "password_change.html",
-            {"error_message": "Username and password are required."},
-        )
 
-    if not User.objects.filter(username__iexact=username).exists():
-        return render(
-            request,
-            "password_change.html",
-            {"error_message": "This username does not exist."},
-        )
+class AuditedPasswordResetConfirmView(PasswordResetConfirmView):
+    def form_valid(self, form):
+        with transaction.atomic():
+            response = super().form_valid(form)
 
-    if password != password_conf:
-        return render(
-            request,
-            "password_change.html",
-            {"error_message": "Passwords do not match."},
-        )
+            record_event(
+                action="user.password_reset",
+                actor=form.user,
+                record_type="user",
+                record_id=form.user.id,
+                description="Password reset successfully.",
+            )
 
-    try:
-        validate_password(password)
-    except ValidationError as error:
-        return render(
-            request,
-            "password_change.html",
-            {"error_message": " ".join(error.messages)},
-        )
+        return response
 
-    user = User.objects.get(username__iexact=username)
-    user.password = make_password(password)
-    user.save()
-
-    context = {
-        "success": 1,
-    }
-    return HttpResponseRedirect(reverse("accounts:password_change_page", query=context))
 
 #display role specific homepage for driver, sponsor, or admin
 def _role_homepage(request, required_role, template_name):

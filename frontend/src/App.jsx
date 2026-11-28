@@ -196,6 +196,9 @@ function LoginPage({ onLogin }) {
             <NavLink to="/register">
               Register here
             </NavLink>
+
+            <br />
+            <a href="/passwordchange/">Forgot Password?</a>
           </p>
         )}
       </div>

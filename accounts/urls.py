@@ -1,6 +1,6 @@
 
 from django.urls import path, reverse_lazy
-from django.contrib.auth.views import PasswordResetConfirmView
+from django.contrib.auth.views import PasswordResetView, PasswordResetDoneView
 
 from . import views
 from . import admin_api
@@ -10,6 +10,16 @@ app_name = "accounts"
 
 urlpatterns = [
     path("", views.main_page, name="main_page"),
+
+    path(
+        "passwordchange/sent/",
+        PasswordResetDoneView.as_view(
+            template_name="password_change.html",
+            extra_context={"sent": True},
+        ),
+        name="password_reset_done",
+    ),
+
 
     # Required sponsor/admin sales reports and invoices
     path(
@@ -129,7 +139,12 @@ urlpatterns = [
     path("registering/", views.register, name="register"),
     path(
         "passwordchange/",
-        views.password_change_page,
+        PasswordResetView.as_view(
+            template_name="password_change.html",
+            email_template_name="password_reset_email.txt",
+            subject_template_name="password_reset_subject.txt",
+            success_url=reverse_lazy("accounts:password_reset_done"),
+        ),
         name="password_change_page",
     ),
     path(
@@ -151,7 +166,7 @@ urlpatterns = [
     # Temporary password for emailed account setup
     path(
         "account/setup/<uidb64>/<token>/",
-        PasswordResetConfirmView.as_view(
+        views.AuditedPasswordResetConfirmView.as_view(
             template_name="account_setup.html",
             success_url=reverse_lazy("accounts:login_page"),
         ),
