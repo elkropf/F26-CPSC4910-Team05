@@ -166,6 +166,15 @@ def create_import_organization(record, uploader):
 def add_import_driver(user, organization):
     driver, _ = Driver.objects.get_or_create(user=user)
 
+    driver = Driver.objects.select_for_update().get(pk=driver.pk)
+
+    if DriverOrganization.objects.filter(
+        driver=driver
+    ).exclude(organization=organization).exists():
+        raise ImportRowError(
+            "Driver already belongs to another sponsor."
+        )
+
     membership, created = DriverOrganization.objects.get_or_create(
         driver=driver,
         organization=organization,
