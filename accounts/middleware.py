@@ -1,6 +1,6 @@
 import re
 
-from django.http import JsonResponse
+from django.http import JsonResponse, HttpResponseRedirect
 
 from .audit import record_event, view_as_context
 from .models import User, UserType, Sponsor, DriverOrganization
@@ -37,6 +37,21 @@ class AdminViewAsMiddleware:
         target_id = request.session.get("admin_view_as_target_id")
 
         if not target_id:
+            legacy_path = request.path_info.startswith(
+                ("/sponsor/setdriverview/", "/sponsor/removeview/")
+            )
+
+            if legacy_path or "view_user" in request.session:
+                if (
+                    request.user.is_authenticated
+                    and request.user.user_type == UserType.SPONSOR
+                ):
+                    request.session.pop("view_user", None)
+                    request.session["user_type"] = UserType.SPONSOR
+
+                    if legacy_path:
+                        return HttpResponseRedirect("/app/sponsor/drivers")
+
             return self.get_response(request)
 
         admin = request.user
@@ -112,19 +127,25 @@ class AdminViewAsMiddleware:
                 r"/api/catalog/cart/remove/\d+/",
                 r"/api/catalog/cart/checkout/",
             ]
+            allowed_actions.append(
+                r"/api/catalog/orders/\d+/cancel/"
+            )
         elif target.user_type == UserType.SPONSOR:
             allowed_actions += [
                 r"/api/applications/\d+/review/",
                 r"/api/drivers/\d+/points/change/",
                 r"/api/catalog/ebay/add/",
+                r"/api/sponsor/organization/",
+                r"/api/users/bulk-import/",
+                r"/api/users/\d+/setup/resend/",
             ]
 
         if admin.user_type == UserType.SPONSOR:
             allowed_actions = [
                 r"/api/catalog/cart/add/",
-                r"/api/catalog/cart/remove/\\d+/",
+                r"/api/catalog/cart/remove/\d+/",
                 r"/api/catalog/cart/checkout/",
-                r"/api/catalog/orders/\\d+/cancel/",
+                r"/api/catalog/orders/\d+/cancel/",
             ]
 
             if method in ("GET", "HEAD", "OPTIONS"):
@@ -136,6 +157,9 @@ class AdminViewAsMiddleware:
                     "/api/catalog/cart/",
                     "/api/catalog/orders/",
                     "/api/points/mine/",
+                    "/api/points/history/",
+                    "/api/auth/profile/",
+                    "/api/about/",
                 }
 
                 if path not in allowed_reads:

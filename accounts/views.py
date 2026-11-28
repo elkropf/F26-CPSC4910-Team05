@@ -857,6 +857,11 @@ def api_my_point_history(request):
         "changed_by_user",
     ).order_by("-timestamp", "-id")
 
+    view_org = getattr(request, "view_as_organization_id", None)
+
+    if view_org is not None:
+        logs = logs.filter(organization_id=view_org)
+
     organization_id = request.GET.get("organization_id")
 
     if organization_id is not None:
