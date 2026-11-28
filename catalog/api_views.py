@@ -145,10 +145,14 @@ def points(request):
     })
 
 
-def _cart_dict(driver):
+def _cart_dict(driver, organization_id=None):
+    orders = Order.objects.filter(driver=driver)
+
+    if organization_id is not None:
+        orders = orders.filter(organization_id=organization_id)
+
     order = (
-        Order.objects.filter(
-            driver=driver,
+        orders.filter(
             order_status=OrderStatus.PENDING,
         )
         .first()
@@ -178,7 +182,7 @@ def cart(request):
     if error is not None:
         return error
 
-    return JsonResponse({"cart": _cart_dict(driver)})
+    return JsonResponse({"cart": _cart_dict(driver, getattr(request, "view_as_organization_id", None))})
 
 
 @require_POST
@@ -289,6 +293,12 @@ def remove_from_cart(request, item_id):
         )
         .first()
     )
+
+    organization_id = getattr(request, "view_as_organization_id", None)
+
+    if item is not None and organization_id is not None:
+        if item.order.organization_id != organization_id:
+            return JsonResponse({"error": "Cart item not found."}, status=404)
 
     if item is None:
         return JsonResponse(
@@ -501,6 +511,11 @@ def order_history(request):
     ).prefetch_related(
         "items__product"
     ).order_by("-created_at")
+
+    organization_id = getattr(request, "view_as_organization_id", None)
+
+    if organization_id is not None:
+        orders = orders.filter(organization_id=organization_id)
 
     results = []
 

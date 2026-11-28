@@ -30,7 +30,8 @@ export default function Navbar({
   onLogout,
   impersonating = false,
   onReturnToAdmin,
-  returning = false
+  returning = false,
+  returnRole = "admin"
 }) {
   const links = role
     ? [
@@ -73,7 +74,7 @@ export default function Navbar({
               onClick={onReturnToAdmin}
               disabled={returning}
             >
-              {returning ? "Returning..." : "Return to Admin"}
+              {returning ? "Returning..." : returnRole === "sponsor" ? "Return to Sponsor" : "Return to Admin"}
             </button>
           ) : (
             <button type="button" onClick={onLogout}>

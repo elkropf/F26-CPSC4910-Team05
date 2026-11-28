@@ -1,3 +1,4 @@
+from .middleware import sponsor_view_as_organization
 import csv
 import json
 from decimal import Decimal, InvalidOperation
@@ -514,8 +515,24 @@ def report_csv(request, kind):
 
 
 @require_POST
-@admin_only
-def start_view_as(request, user_id):
+def start_view_as(request, user_id, actor_role=UserType.ADMIN):
+    if not request.user.is_authenticated:
+        return error("Login required.", 401)
+
+    if not request.user.is_active or request.user.user_type != actor_role:
+        return error("Permission denied.", 403)
+
+    if actor_role == UserType.SPONSOR:
+        driver = Driver.objects.filter(pk=user_id).first()
+
+        if driver is None:
+            return error("Driver not found.", 404)
+
+        if sponsor_view_as_organization(request.user, driver.user) is None:
+            return error("Driver is not in your organization.", 403)
+
+        user_id = driver.user_id
+
     if request.session.get("admin_view_as_target_id"):
         return error("Already viewing another account.", 400)
 
@@ -537,12 +554,12 @@ def start_view_as(request, user_id):
             return error("Sponsor profile not found.", 404)
 
     record_event(
-        action="admin.view_as_started",
+        action=f"{actor_role}.view_as_started",
         actor=request.user,
         record_type="user",
         record_id=target.id,
         description=(
-            f"Admin {request.user.username} started "
+            f"{actor_role.title()} {request.user.username} started "
             f"View-As for {target.username}."
         )
     )
@@ -557,7 +574,7 @@ def start_view_as(request, user_id):
 
 
 @require_POST
-def stop_view_as(request):
+def stop_view_as(request, actor_role=UserType.ADMIN):
     admin = getattr(request, "view_as_admin", None)
     target_id = request.session.get("admin_view_as_target_id")
 
@@ -565,18 +582,18 @@ def stop_view_as(request):
         admin is None
         or not admin.is_authenticated
         or not admin.is_active
-        or admin.user_type != UserType.ADMIN
+        or admin.user_type != actor_role
         or not target_id
     ):
         return error("No active Admin View-As session.", 403)
 
     record_event(
-        action="admin.view_as_stopped",
+        action=f"{actor_role}.view_as_stopped",
         actor=admin,
         record_type="user",
         record_id=target_id,
         description=(
-            f"Admin {admin.username} ended "
+            f"{actor_role.title()} {admin.username} ended "
             f"View-As for user {target_id}."
         )
     )
@@ -584,7 +601,7 @@ def stop_view_as(request):
     request.session.pop("admin_view_as_target_id", None)
 
     return JsonResponse({
-        "message": "Returned to Admin account.",
+        "message": f"Returned to {actor_role.title()} account.",
         "user": user_info(admin),
         "impersonating": False
     })

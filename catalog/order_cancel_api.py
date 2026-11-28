@@ -21,6 +21,12 @@ def cancel_order(request, order_id):
         .filter(id=order_id, driver=driver)
         .first()
     )
+    organization_id = getattr(request, "view_as_organization_id", None)
+
+    if order is not None and organization_id is not None:
+        if order.organization_id != organization_id:
+            return JsonResponse({"error": "Order not found."}, status=404)
+
     if order is None:
         return JsonResponse({"error": "Order not found."}, status=404)
 

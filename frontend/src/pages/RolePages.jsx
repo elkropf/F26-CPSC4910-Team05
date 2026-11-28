@@ -443,6 +443,21 @@ export function SponsorDriversPage() {
   const { data: drivers, error, loading, refresh } =
     useRecords("/api/points/sponsor/");
 
+  const [viewError, setViewError] = useState("");
+
+  async function startViewAs(driverId) {
+    try {
+      await apiRequest(
+        `/api/sponsor/view-as/${driverId}/start/`,
+        "POST"
+      );
+
+      window.location.assign("/app/driver/stores");
+    } catch (err) {
+      setViewError(err.message);
+    }
+  }
+
   return (
     <section>
       <div className="page-heading">
@@ -451,6 +466,7 @@ export function SponsorDriversPage() {
       </div>
 
       <p>Total Drivers: {drivers.length}</p>
+      {viewError && <p className="error">{viewError}</p>}
 
       {loading && <p>Loading drivers...</p>}
       {error && <p className="error">{error}</p>}
@@ -487,6 +503,10 @@ export function SponsorDriversPage() {
                         >
                           Manage Points
                         </Link>
+                        {" "}
+                        <button onClick={() => startViewAs(driver.driver_id)}>
+                          View as Driver / Purchase
+                        </button>
                       </td>
                     </tr>
                   ))}

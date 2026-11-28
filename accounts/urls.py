@@ -9,6 +9,19 @@ from . import final_reports
 app_name = "accounts"
 
 urlpatterns = [
+    path(
+        "api/sponsor/view-as/<int:user_id>/start/",
+        admin_api.start_view_as,
+        {"actor_role": "sponsor"},
+        name="sponsor_start_view_as",
+    ),
+    path(
+        "api/sponsor/view-as/stop/",
+        admin_api.stop_view_as,
+        {"actor_role": "sponsor"},
+        name="sponsor_stop_view_as",
+    ),
+
     path("", views.main_page, name="main_page"),
 
     path(
