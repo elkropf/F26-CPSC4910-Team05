@@ -116,6 +116,7 @@ class AdminViewAsMiddleware:
             return JsonResponse({"error": "Legacy View-As is unavailable."}, status=403)
 
         allowed_actions = [
+            r"/api/auth/profile/",
             r"/api/notifications/\d+/read/",
             r"/api/notifications/preferences/update/",
         ]
@@ -146,6 +147,8 @@ class AdminViewAsMiddleware:
 
         if admin.user_type == UserType.SPONSOR:
             allowed_actions = [
+                r"/api/auth/profile/",
+                r"/api/notifications/\d+/read/",
                 r"/api/catalog/cart/add/",
                 r"/api/catalog/cart/remove/\d+/",
                 r"/api/catalog/cart/checkout/",
@@ -164,6 +167,10 @@ class AdminViewAsMiddleware:
                     "/api/points/history/",
                     "/api/auth/profile/",
                     "/api/about/",
+                    "/api/notifications/",
+                    "/api/notifications/preferences/",
+                    "/api/organizations/",
+                    "/api/applications/mine/",
                 }
 
                 if path not in allowed_reads:

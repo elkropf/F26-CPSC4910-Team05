@@ -357,6 +357,13 @@ def api_profile(request):
         last_name = str(data.get("last_name", user.last_name)).strip()
         email = str(data.get("email", user.email)).strip()
 
+        if getattr(request, "view_as_admin", None) is not None:
+            if email != user.email:
+                return JsonResponse(
+                    {"error": "Email changes are blocked during View-As."},
+                    status=403
+                )
+
         if len(first_name) > 150 or len(last_name) > 150:
             return JsonResponse(
                 {"error": "Name is too long."},
@@ -514,6 +521,11 @@ def api_my_applications(request):
     applications = Application.objects.filter(
         driver=driver
     ).select_related("organization").order_by("-submission_date")
+
+    view_org = getattr(request, "view_as_organization_id", None)
+
+    if view_org is not None:
+        applications = applications.filter(organization_id=view_org)
 
     application_list = []
 
@@ -1276,6 +1288,11 @@ def api_notifications(request):
 
     notifications = notification.objects.filter(user=request.user).select_related("organization")
 
+    view_org = getattr(request, "view_as_organization_id", None)
+
+    if view_org is not None:
+        notifications = notifications.filter(organization_id=view_org)
+
     unread_count = notifications.filter(is_read=False).count()
 
     paginator = Paginator(notifications, 25)
@@ -1370,10 +1387,17 @@ def api_notification_read(request, notification_id):
     if not request.user.is_authenticated:
         return JsonResponse({"error": "You must be logged in."}, status=401)
 
-    alert = notification.objects.filter(
+    alerts = notification.objects.filter(
         id=notification_id,
         user=request.user,
-    ).first()
+    )
+
+    view_org = getattr(request, "view_as_organization_id", None)
+
+    if view_org is not None:
+        alerts = alerts.filter(organization_id=view_org)
+
+    alert = alerts.first()
 
     if alert is None:
         return JsonResponse({"error": "Notification not found."}, status=404)

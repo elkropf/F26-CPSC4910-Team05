@@ -793,7 +793,7 @@ function Preview() {
 
       <p>
         Select an account to preview its information or
-        open its interface in read-only View-As mode.
+        open its interface in View-As mode.
       </p>
 
       <Note message={error || message} error />
@@ -849,7 +849,7 @@ function Preview() {
             disabled={busy || loading || !userId}
             style={{ marginLeft: 10 }}
           >
-            Start View-As (Read-Only)
+            Start View-As
           </button>
         </form>
       </div>

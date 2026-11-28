@@ -90,6 +90,7 @@ export default function ProfilePage({ role }) {
           <input
             type="email"
             name="email"
+            disabled={!profile.can_change_password}
             value={profile.email}
             onChange={handleChange}
           />
