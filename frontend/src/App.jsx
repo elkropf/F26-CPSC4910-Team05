@@ -10,6 +10,7 @@ import AboutPage from "./pages/AboutPage";
 import NotificationsPage from "./pages/NotificationsPage";
 import OrdersPage from "./pages/OrdersPage";
 import BulkImportPage from "./pages/BulkImportPage";
+import SponsorReportsPage from "./pages/SponsorReportsPage";
 
 import { useEffect, useState } from "react";
 import {
@@ -408,6 +409,10 @@ function AppContent() {
             <Route
               path="/sponsor/bulk-import"
               element={<BulkImportPage />}
+            />
+            <Route
+              path="/sponsor/reports"
+              element={<SponsorReportsPage />}
             />
           </Route>
 
