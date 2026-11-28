@@ -129,7 +129,7 @@ class AdminViewAsMiddleware:
                 r"/api/catalog/cart/checkout/",
             ]
             allowed_actions.append(
-                r"/api/catalog/orders/\d+/cancel/"
+                r"/api/catalog/orders/\d+/(?:cancel|update)/"
             )
         elif target.user_type == UserType.SPONSOR:
             allowed_actions += [
@@ -152,7 +152,7 @@ class AdminViewAsMiddleware:
                 r"/api/catalog/cart/add/",
                 r"/api/catalog/cart/remove/\d+/",
                 r"/api/catalog/cart/checkout/",
-                r"/api/catalog/orders/\d+/cancel/",
+                r"/api/catalog/orders/\d+/(?:cancel|update)/",
             ]
 
             if method in ("GET", "HEAD", "OPTIONS"):

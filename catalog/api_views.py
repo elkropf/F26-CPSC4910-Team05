@@ -267,15 +267,31 @@ def add_to_cart(request):
             status=400,
         )
 
-    OrderItem.objects.create(
+    item, created = OrderItem.objects.get_or_create(
         order=order,
         product=product,
-        quantity=1,
-        points_cost=product.points_value,
+        defaults={
+            "quantity": 1,
+            "points_cost": product.points_value,
+        }
     )
 
+    if created:
+        difference = product.points_value
+    else:
+        old_cost = item.quantity * item.points_cost
+
+        item.quantity += 1
+        item.points_cost = product.points_value
+
+        difference = (
+            item.quantity * item.points_cost - old_cost
+        )
+
+        item.save(update_fields=["quantity", "points_cost"])
+
     order.total_points = (
-        F("total_points") + product.points_value
+        F("total_points") + difference
     )
 
     order.save(update_fields=["total_points"])
@@ -316,7 +332,7 @@ def remove_from_cart(request, item_id):
     order = item.order
 
     order.total_points = (
-        F("total_points") - item.points_cost
+        F("total_points") - item.points_cost * item.quantity
     )
 
     order.save(update_fields=["total_points"])
@@ -536,6 +552,7 @@ def order_history(request):
 
         for item in order.items.all():
             items.append({
+                "id": item.id,
                 "name": item.product.product_name,
                 "quantity": item.quantity,
                 "points": item.points_cost

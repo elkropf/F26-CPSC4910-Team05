@@ -45,6 +45,8 @@ export default function CatalogPage({ role }) {
       const result = await action();
       setMessage(result.message || "Success.");
       await refreshCart();
+      const balance = await apiRequest("/api/catalog/points/");
+      setPoints(balance.points);
     } catch (err) {
       setError(err.message);
       await refreshCart().catch(() => {});
