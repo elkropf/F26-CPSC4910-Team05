@@ -44,7 +44,7 @@ CREATE TABLE `about_aboutsprintinfo` (
   `release_date` date NOT NULL,
   `created_at` datetime(6) NOT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -60,7 +60,7 @@ CREATE TABLE `accounts_admin` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `user_id` (`user_id`),
   CONSTRAINT `accounts_admin_user_id_af8a3aeb_fk` FOREIGN KEY (`user_id`) REFERENCES `accounts_user` (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -103,7 +103,7 @@ CREATE TABLE `accounts_application` (
   KEY `accounts_application_organization_id_5c6d1fe1_fk_accounts_` (`organization_id`),
   CONSTRAINT `accounts_application_driver_id_6daebc23_fk_accounts_driver_id` FOREIGN KEY (`driver_id`) REFERENCES `accounts_driver` (`id`),
   CONSTRAINT `accounts_application_organization_id_5c6d1fe1_fk_accounts_` FOREIGN KEY (`organization_id`) REFERENCES `accounts_organization` (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=18 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=19 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -130,7 +130,7 @@ CREATE TABLE `accounts_auditlog` (
   CONSTRAINT `accounts_auditlog_organization_id_020a9dfc_fk_accounts_` FOREIGN KEY (`organization_id`) REFERENCES `accounts_organization` (`id`),
   CONSTRAINT `accounts_auditlog_user_id_1dfbca79_fk_accounts_user_id` FOREIGN KEY (`user_id`) REFERENCES `accounts_user` (`id`),
   CONSTRAINT `accounts_auditlog_chk_1` CHECK ((`record_id` >= 0))
-) ENGINE=InnoDB AUTO_INCREMENT=282 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=405 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -162,7 +162,7 @@ CREATE TABLE `accounts_bulkimportjob` (
   CONSTRAINT `accounts_bulkimportjob_chk_1` CHECK ((`processed_rows` >= 0)),
   CONSTRAINT `accounts_bulkimportjob_chk_2` CHECK ((`successful_rows` >= 0)),
   CONSTRAINT `accounts_bulkimportjob_chk_3` CHECK ((`failed_rows` >= 0))
-) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -178,7 +178,7 @@ CREATE TABLE `accounts_driver` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `user_id` (`user_id`),
   CONSTRAINT `accounts_driver_user_id_193e1fcf_fk` FOREIGN KEY (`user_id`) REFERENCES `accounts_user` (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=34 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=35 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -216,7 +216,7 @@ CREATE TABLE `accounts_driverorganization` (
   KEY `accounts_driverorgan_organization_id_5ae7af19_fk_accounts_` (`organization_id`),
   CONSTRAINT `accounts_driverorgan_driver_id_716c0999_fk_accounts_` FOREIGN KEY (`driver_id`) REFERENCES `accounts_driver` (`id`),
   CONSTRAINT `accounts_driverorgan_organization_id_5ae7af19_fk_accounts_` FOREIGN KEY (`organization_id`) REFERENCES `accounts_organization` (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=26 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=27 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -237,7 +237,7 @@ CREATE TABLE `accounts_mfachallenge` (
   KEY `accounts_mfachallenge_user_id_f2b3cda5_fk_accounts_user_id` (`user_id`),
   CONSTRAINT `accounts_mfachallenge_user_id_f2b3cda5_fk_accounts_user_id` FOREIGN KEY (`user_id`) REFERENCES `accounts_user` (`id`),
   CONSTRAINT `accounts_mfachallenge_chk_1` CHECK ((`failed_attempts` >= 0))
-) ENGINE=InnoDB AUTO_INCREMENT=34 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=67 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -260,7 +260,7 @@ CREATE TABLE `accounts_notification` (
   KEY `accounts_notificatio_organization_id_d42c6c6e_fk_accounts_` (`organization_id`),
   CONSTRAINT `accounts_notificatio_organization_id_d42c6c6e_fk_accounts_` FOREIGN KEY (`organization_id`) REFERENCES `accounts_organization` (`id`),
   CONSTRAINT `accounts_notification_user_id_30e6cfc5_fk_accounts_user_id` FOREIGN KEY (`user_id`) REFERENCES `accounts_user` (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=34 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=71 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -284,7 +284,7 @@ CREATE TABLE `accounts_order` (
   CONSTRAINT `accounts_order_driver_id_a64d7dfd_fk_accounts_driver_id` FOREIGN KEY (`driver_id`) REFERENCES `accounts_driver` (`id`),
   CONSTRAINT `accounts_order_organization_id_21c811e7_fk_accounts_` FOREIGN KEY (`organization_id`) REFERENCES `accounts_organization` (`id`),
   CONSTRAINT `accounts_order_chk_1` CHECK ((`total_points` >= 0))
-) ENGINE=InnoDB AUTO_INCREMENT=11 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=17 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -308,7 +308,7 @@ CREATE TABLE `accounts_orderitem` (
   CONSTRAINT `accounts_orderitem_chk_1` CHECK ((`quantity` >= 0)),
   CONSTRAINT `accounts_orderitem_chk_2` CHECK ((`points_cost` >= 0)),
   CONSTRAINT `quantity_greater_than_zero` CHECK ((`quantity` > 0))
-) ENGINE=InnoDB AUTO_INCREMENT=18 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=28 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -327,7 +327,7 @@ CREATE TABLE `accounts_organization` (
   `updated_at` datetime(6) NOT NULL,
   `points_per_dollar` decimal(12,4) NOT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=27 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=30 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -352,7 +352,7 @@ CREATE TABLE `accounts_pointlog` (
   CONSTRAINT `accounts_pointlog_changed_by_user_id_f88bdc3b_fk_accounts_` FOREIGN KEY (`changed_by_user_id`) REFERENCES `accounts_user` (`id`),
   CONSTRAINT `accounts_pointlog_driver_id_c016a324_fk_accounts_driver_id` FOREIGN KEY (`driver_id`) REFERENCES `accounts_driver` (`id`),
   CONSTRAINT `accounts_pointlog_organization_id_9570b896_fk_accounts_` FOREIGN KEY (`organization_id`) REFERENCES `accounts_organization` (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=29 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=37 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -375,7 +375,7 @@ CREATE TABLE `accounts_points` (
   CONSTRAINT `accounts_points_driver_id_b1968bfb_fk_accounts_driver_id` FOREIGN KEY (`driver_id`) REFERENCES `accounts_driver` (`id`),
   CONSTRAINT `accounts_points_organization_id_46bc5c7c_fk_accounts_` FOREIGN KEY (`organization_id`) REFERENCES `accounts_organization` (`id`),
   CONSTRAINT `accounts_points_chk_1` CHECK ((`points_balance` >= 0))
-) ENGINE=InnoDB AUTO_INCREMENT=19 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=20 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -395,12 +395,16 @@ CREATE TABLE `accounts_product` (
   `created_at` datetime(6) NOT NULL,
   `updated_at` datetime(6) NOT NULL,
   `organization_id` int DEFAULT NULL,
+  `ebay_available` tinyint(1) DEFAULT NULL,
+  `ebay_checked_at` datetime(6) DEFAULT NULL,
+  `ebay_item_id` varchar(255) NOT NULL,
+  `family_friendly_approved` tinyint(1) NOT NULL,
   PRIMARY KEY (`id`),
   KEY `accounts_product_organization_id_b1393e22_fk_accounts_` (`organization_id`),
   CONSTRAINT `accounts_product_organization_id_b1393e22_fk_accounts_` FOREIGN KEY (`organization_id`) REFERENCES `accounts_organization` (`id`),
   CONSTRAINT `accounts_product_chk_1` CHECK ((`points_value` >= 0)),
   CONSTRAINT `accounts_product_chk_2` CHECK ((`instock_quantity` >= 0))
-) ENGINE=InnoDB AUTO_INCREMENT=14 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=17 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -465,7 +469,7 @@ CREATE TABLE `accounts_user` (
   `point_notifications` tinyint(1) NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `username` (`username`)
-) ENGINE=InnoDB AUTO_INCREMENT=85 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=88 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -612,7 +616,7 @@ CREATE TABLE `django_migrations` (
   `name` varchar(255) NOT NULL,
   `applied` datetime(6) NOT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=44 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=46 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -640,4 +644,4 @@ CREATE TABLE `django_session` (
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-11-23  9:47:22
+-- Dump completed on 2026-11-28 22:04:38
