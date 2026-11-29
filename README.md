@@ -1,7 +1,25 @@
-Repository for Team 05's CPSC-4910 semester-long team project, Good Driver Incentive Program. A website which provides a "point" system to reward truck drivers for good driving, usable to purchase real items from a catalog.
+Repository for Team 05's CPSC-4910 semester-long team project.
 
-Authored by Emma Kropf, Chris Skelly, and Jason Zheng.
+Team Members:
+  1. Emma Kropf
+  2. Chris Skelly
+  3. Jason Zheng
 
-Developed using Django framework within the backend, and React JS to run the frontend.
+Project Description:
+  Good Driver Incentive Program (GDIP) is a website that lets sponsor companies reward drivers with points for good driving. What the drivers can do is use their points to buy   items from the shop the sponsor sets up. Sponsors and admins can manage users, catalogue, and reports.
+  
+Technology:
+1. Python and Django
+2. React
+3. MySQL
+4. AWS Elastic Beanstalk
+5. AWS RDS
+6. eBay API
+7. GitHub Actions
 
-The project setup and user guide can be found [here](https://github.com/elkropf/F26-CPSC4910-Team05/blob/main/Documentation/Project%20Setup%20and%20User%20Guide.pdf).
+Env Configuration:
+  Copy the file '.env.example' to '.env' and fill out the appropriate configuration and then run the application. 
+
+Document:
+  For more information on our App, go to the following link:
+  [(Documentation/Project%20Setup%20and%20User%20Guide.pdf)](https://github.com/elkropf/F26-CPSC4910-Team05/blob/main/Documentation/Project%20Setup%20and%20User%20Guide.pdf)
