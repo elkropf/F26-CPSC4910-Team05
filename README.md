@@ -22,4 +22,4 @@ Env Configuration:
 
 Document:
   For more information on our App, go to the following link:
-  [(Documentation/Project%20Setup%20and%20User%20Guide.pdf)](https://github.com/elkropf/F26-CPSC4910-Team05/blob/main/Documentation/Project%20Setup%20and%20User%20Guide.pdf)
+  [Documentation/Project%20Setup%20and%20User%20Guide.pdf](https://github.com/elkropf/F26-CPSC4910-Team05/blob/main/Documentation/Project%20Setup%20and%20User%20Guide.pdf)
