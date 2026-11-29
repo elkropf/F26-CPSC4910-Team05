@@ -14,6 +14,7 @@ function getCookie(name) {
 }
 
 export async function apiRequest(url, method = "GET", data = null) {
+  const formData = data instanceof URLSearchParams;
   const unsafe = !["GET", "HEAD", "OPTIONS"].includes(method);
 
   if (unsafe && !getCookie("csrftoken")) {
@@ -28,9 +29,11 @@ export async function apiRequest(url, method = "GET", data = null) {
     headers: {
       Accept: "application/json",
       ...(unsafe ? { "X-CSRFToken": getCookie("csrftoken") } : {}),
-      ...(data !== null ? { "Content-Type": "application/json" } : {}),
+      ...(data !== null ? { "Content-Type": formData
+        ? "application/x-www-form-urlencoded"
+        : "application/json" } : {}),
     },
-    ...(data !== null ? { body: JSON.stringify(data) } : {}),
+    ...(data !== null ? { body: formData ? data : JSON.stringify(data) } : {}),
   });
 
   const text = await response.text();

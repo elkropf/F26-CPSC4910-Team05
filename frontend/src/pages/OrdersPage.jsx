@@ -25,6 +25,46 @@ export default function OrdersPage() {
     loadOrders();
   }, []);
 
+  async function updateOrder(orderId, item) {
+    const value = window.prompt(
+      "Enter new quantity (0 to remove):",
+      item.quantity
+    );
+
+    if (value === null) return;
+
+    const quantity = Number(value);
+
+    if (
+      !value.trim() ||
+      !Number.isInteger(quantity) ||
+      quantity < 0 ||
+      quantity > 99
+    ) {
+      setError("Enter a whole number between 0 and 99.");
+      return;
+    }
+
+    setBusyId(orderId);
+    setError("");
+    setMessage("");
+
+    try {
+      const result = await apiRequest(
+        `/api/catalog/orders/${orderId}/update/`,
+        "POST",
+        { item_id: item.id, quantity }
+      );
+
+      setMessage(result.message);
+      await loadOrders();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function cancelOrder(orderId) {
     if (!window.confirm(`Cancel order #${orderId} and refund its points?`)) return;
     setBusyId(orderId);
@@ -60,7 +100,16 @@ export default function OrdersPage() {
           <h4>Items</h4>
           {(order.items || []).map((item, index) => (
             <p key={index}>
-              {item.name} - Quantity: {item.quantity} - {item.points} points
+              {item.name} - Quantity: {item.quantity} - {item.points} points each
+              {" "}
+              {["processing", "approved"].includes(order.status) && (
+                <button
+                  disabled={busyId !== null}
+                  onClick={() => updateOrder(order.id, item)}
+                >
+                  Update Quantity
+                </button>
+              )}
             </p>
           ))}
 

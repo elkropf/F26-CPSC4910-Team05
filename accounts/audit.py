@@ -16,7 +16,7 @@ def record_event(*, action, actor=None, organization=None, record_type="", recor
         admin, target = view_as
         actor = admin
         description = (
-            f"[Admin View-As: {admin.username} acting as {target.username}] "
+            f"[{admin.user_type.title()} View-As: {admin.username} acting as {target.username}] "
             f"{description}"
         )
 

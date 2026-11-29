@@ -1,3 +1,5 @@
+import AdminReportsPage from "./AdminReportsPage";
+import BulkImportPage from "./BulkImportPage";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiRequest } from "../api";
@@ -518,6 +520,21 @@ function Drivers() {
     });
   }
 
+  function drop(driver) {
+    if (!window.confirm(
+      `Remove ${driver.username} from their sponsor?`
+    )) return;
+
+    run(async () => {
+      const data = await apiRequest(
+        `/api/admin/drivers/${driver.driver_id}/drop/`,
+        "POST"
+      );
+
+      setMessage(data.message);
+    });
+  }
+
   function reset(driver) {
     if (!window.confirm(`Email a password reset link to ${driver.username}?`)) {
       return;
@@ -641,6 +658,13 @@ function Drivers() {
 
               <button disabled={busy} onClick={() => assign(d)}>
                 Assign Sponsor
+              </button>
+
+              <button
+                disabled={busy || !d.organizations.length}
+                onClick={() => drop(d)}
+              >
+                Drop from Sponsor
               </button>
 
               <button disabled={busy} onClick={() => reset(d)}>
@@ -769,7 +793,7 @@ function Preview() {
 
       <p>
         Select an account to preview its information or
-        open its interface in read-only View-As mode.
+        open its interface in View-As mode.
       </p>
 
       <Note message={error || message} error />
@@ -825,7 +849,7 @@ function Preview() {
             disabled={busy || loading || !userId}
             style={{ marginLeft: 10 }}
           >
-            Start View-As (Read-Only)
+            Start View-As
           </button>
         </form>
       </div>
@@ -1150,195 +1174,14 @@ function Organizations() {
 
 
 
-function BulkImport() {
-  const [file, setFile] = useState(null);
-  const [jobId, setJobId] = useState("");
-  const [result, setResult] = useState(null);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  function getCookie(name) {
-    const cookies = document.cookie.split(";");
-
-    for (const cookie of cookies) {
-      const [key, ...value] = cookie.trim().split("=");
-
-      if (key === name) {
-        return decodeURIComponent(value.join("="));
-      }
-    }
-
-    return "";
-  }
-
-  async function upload(e) {
-    e.preventDefault();
-
-    if (!file) return;
-
-    setBusy(true);
-    setError("");
-    setMessage("");
-    setResult(null);
-    setJobId("");
-
-    try {
-      if (!getCookie("csrftoken")) {
-        await fetch("/api/auth/csrf/", {
-          credentials: "same-origin"
-        });
-      }
-
-      const formData = new FormData();
-      formData.append("file", file);
-
-      const response = await fetch("/api/users/bulk-import/", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: {
-          "X-CSRFToken": getCookie("csrftoken")
-        },
-        body: formData
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Upload failed");
-      }
-
-      setJobId(data.job_id);
-      setResult(data);
-      setMessage("File uploaded successfully. Job #" + data.job_id);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function checkStatus() {
-    if (!jobId) return;
-
-    setBusy(true);
-    setError("");
-
-    try {
-      const response = await fetch(
-        `/api/users/bulk-import/${jobId}/`,
-        { credentials: "same-origin" }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Could not get status");
-      }
-
-      setResult(data);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section className="admin-panel">
-      <h1>Bulk Import Users</h1>
-
-      <div className="card">
-        <h2>Upload File</h2>
-
-        <p>
-          Upload a text file containing organizations,
-          drivers, or sponsors.
-        </p>
-
-        <form onSubmit={upload}>
-          <input
-            type="file"
-            accept=".txt"
-            onChange={e => setFile(e.target.files[0] || null)}
-          />
-
-          <button type="submit" disabled={busy || !file}>
-            Upload File
-          </button>
-        </form>
-
-        {message && <p>{message}</p>}
-        {error && <p className="error">{error}</p>}
-      </div>
-
-      {jobId && (
-        <div className="card">
-          <h2>Import Status</h2>
-
-          <p>Job ID: {jobId}</p>
-          <p>Status: {result?.status}</p>
-          <p>Processed: {result?.processed_rows ?? 0}</p>
-          <p>Successful: {result?.successful_rows ?? 0}</p>
-          <p>Failed: {result?.failed_rows ?? 0}</p>
-
-          {result?.error && (
-            <p className="error">{result.error}</p>
-          )}
-
-          <button
-            type="button"
-            disabled={busy}
-            onClick={checkStatus}
-          >
-            Refresh Status
-          </button>
-
-          {result?.results_available && (
-            <p>
-              <a href={`/api/users/bulk-import/${jobId}/results/`}>
-                Download Results
-              </a>
-            </p>
-          )}
-        </div>
-      )}
-    </section>
-  );
-}
-
-
-function Reports() {
-  const kinds = [
-    ["Sponsor accounts and fees", "sponsors"],
-    ["Driver accounts", "drivers"],
-    ["Driver points", "points"],
-    ["Orders", "orders"],
-  ];
-  return <section className="admin-panel">
-    <h1>Admin Reports</h1>
-    <p>Download each report as a CSV that you can open in Excel. You can also use the existing audit log download endpoint.</p>
-    <div className="admin-stack">{kinds.map(([title, kind]) => (
-      <div className="card admin-report" key={kind}>
-        <strong>{title}</strong>
-        <a href={`/api/admin/reports/${kind}/`} download>Download CSV</a>
-      </div>
-    ))}</div>
-    <div className="card admin-report"><strong>Audit log</strong>
-      <a href="/api/audit-logs/download/" download>Download Audit CSV</a>
-    </div>
-  </section>;
-}
-
-
 export default function AdminPanel({ view = "dashboard" }) {
   if (view === "sponsors") return <Sponsors />;
   if (view === "drivers") return <Drivers />;
   if (view === "preview") return <Preview />;
   if (view === "admins") return <Admins />;
-  if (view === "reports") return <Reports />;
+  if (view === "reports") return <AdminReportsPage />;
   if (view === "organizations") return <Organizations />;
-  if (view === "bulk-import") return <BulkImport />;
+  if (view === "bulk-import") return <BulkImportPage />;
 
   return <Dashboard />;
 }

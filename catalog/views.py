@@ -420,51 +420,46 @@ def add_to_catalog(request):
         context['view_as'] = 1
     return HttpResponseRedirect(reverse("catalog:search_page", query=context))
 
+@require_POST
 def remove_from_catalog(request, item_id):
-    if not request.user.is_authenticated:
-        return JsonResponse({
-            "error": "You must be logged in to change the catalog."
-        }, status=401)
+    from .ebay_api import sponsor_for
+    from accounts.audit import record_event
 
-    if request.user.user_type != UserType.SPONSOR and not 'view_user' in request.session:
-        return JsonResponse({
-            "error": "Only sponsors can change an organization's catalog."
-        }, status=403)
+    sponsor, error = sponsor_for(request)
 
-    if 'view_user' in request.session:
-        sponsor = Sponsor.objects.get(pk=request.session['view_user'])
-    else:
-        try:
-            sponsor = request.user.sponsor
-        except Sponsor.DoesNotExist:
-            return JsonResponse({
-                "error": "Sponsor profile not found."
-            }, status=404)
-    
-    try:
-        organization_id = sponsor.organization
-    except (TypeError, ValueError):
-        return JsonResponse({
-            "error": "A valid organization ID is required."
-        }, status=400)
+    if error is not None:
+        return error
 
-    try:
-        product = Product.objects.get(pk=item_id)
-    except Product.DoesNotExist:
-        return JsonResponse({
-            "error": "Item not found."
-        }, status=404)
+    if not request.user.is_active or not sponsor.organization.is_active:
+        return JsonResponse(
+            {"error": "Account or organization is inactive."},
+            status=403
+        )
 
-    # Ensure there aren't any phantom items left in driver carts
-    items = OrderItem.objects.filter(product=product)
-    for i in items:
-        i.order.total_points = F("total_points") - i.points_cost
-        i.order.save()
-        i.delete()
-    # Now delete the actual product
-    product.delete()
+    product = Product.objects.filter(
+        pk=item_id,
+        organization_id=sponsor.organization_id,
+        is_active=True
+    ).first()
 
-    context = { }
-    if 'view_user' in request.session:
-        context['view_as'] = 1
-    return HttpResponseRedirect(reverse("catalog:sponsor_catalog", query=context))
+    if product is None:
+        return JsonResponse(
+            {"error": "Product not found in your catalog."},
+            status=404
+        )
+
+    product.is_active = False
+    product.save(update_fields=["is_active"])
+
+    record_event(
+        action="catalog.product_removed",
+        actor=request.user,
+        organization=sponsor.organization,
+        record_type="product",
+        record_id=product.id,
+        description=f"Removed {product.product_name} from catalog."
+    )
+
+    return JsonResponse({
+        "message": "Product removed from catalog."
+    })

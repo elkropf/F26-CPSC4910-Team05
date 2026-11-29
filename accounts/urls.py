@@ -1,6 +1,6 @@
 
 from django.urls import path, reverse_lazy
-from django.contrib.auth.views import PasswordResetConfirmView
+from django.contrib.auth.views import PasswordResetView, PasswordResetDoneView
 
 from . import views
 from . import admin_api
@@ -9,7 +9,56 @@ from . import final_reports
 app_name = "accounts"
 
 urlpatterns = [
+    path(
+        "api/admin/drivers/<int:driver_id>/drop/",
+        admin_api.drop_driver,
+        {"actor_role": "admin"},
+        name="admin_drop_driver",
+    ),
+
+    path(
+        "api/sponsor/users/<int:user_id>/edit/",
+        admin_api.edit_user,
+        {"actor_role": "sponsor"},
+        name="sponsor_edit_driver",
+    ),
+    path(
+        "api/sponsor/drivers/<int:driver_id>/drop/",
+        admin_api.drop_driver,
+        name="sponsor_drop_driver",
+    ),
+
+    path(
+        "api/sponsor/organization/",
+        admin_api.edit_organization,
+        {"actor_role": "sponsor"},
+        name="sponsor_organization",
+    ),
+
+    path(
+        "api/sponsor/view-as/<int:user_id>/start/",
+        admin_api.start_view_as,
+        {"actor_role": "sponsor"},
+        name="sponsor_start_view_as",
+    ),
+    path(
+        "api/sponsor/view-as/stop/",
+        admin_api.stop_view_as,
+        {"actor_role": "sponsor"},
+        name="sponsor_stop_view_as",
+    ),
+
     path("", views.main_page, name="main_page"),
+
+    path(
+        "passwordchange/sent/",
+        PasswordResetDoneView.as_view(
+            template_name="password_change.html",
+            extra_context={"sent": True},
+        ),
+        name="password_reset_done",
+    ),
+
 
     # Required sponsor/admin sales reports and invoices
     path(
@@ -129,7 +178,12 @@ urlpatterns = [
     path("registering/", views.register, name="register"),
     path(
         "passwordchange/",
-        views.password_change_page,
+        views.ReactPasswordResetView.as_view(
+            template_name="password_change.html",
+            email_template_name="password_reset_email.txt",
+            subject_template_name="password_reset_subject.txt",
+            success_url=reverse_lazy("accounts:password_reset_done"),
+        ),
         name="password_change_page",
     ),
     path(
@@ -151,7 +205,7 @@ urlpatterns = [
     # Temporary password for emailed account setup
     path(
         "account/setup/<uidb64>/<token>/",
-        PasswordResetConfirmView.as_view(
+        views.ReactPasswordResetConfirmView.as_view(
             template_name="account_setup.html",
             success_url=reverse_lazy("accounts:login_page"),
         ),

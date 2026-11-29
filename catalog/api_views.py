@@ -1,3 +1,4 @@
+from .ebay_api import refresh_ebay_product
 
 
 import json
@@ -108,12 +109,22 @@ def products(request):
             status=403,
         )
 
-    return JsonResponse({
-        "products": [
-            _product_dict(product)
-            for product in queryset.order_by("id")
-        ]
-    })
+    if request.user.user_type == "driver":
+        queryset = queryset.filter(
+            family_friendly_approved=True
+        ).exclude(ebay_item_id="")
+
+    products = []
+
+    for product in queryset.filter(is_active=True).order_by("id"):
+        available = refresh_ebay_product(product)
+        data = _product_dict(product)
+        data["available"] = available is True
+        data["family_friendly_approved"] = product.family_friendly_approved
+        data["ebay_linked"] = bool(product.ebay_item_id)
+        products.append(data)
+
+    return JsonResponse({"products": products})
 
 
 @require_GET
@@ -141,10 +152,14 @@ def points(request):
     })
 
 
-def _cart_dict(driver):
+def _cart_dict(driver, organization_id=None):
+    orders = Order.objects.filter(driver=driver)
+
+    if organization_id is not None:
+        orders = orders.filter(organization_id=organization_id)
+
     order = (
-        Order.objects.filter(
-            driver=driver,
+        orders.filter(
             order_status=OrderStatus.PENDING,
         )
         .first()
@@ -174,7 +189,7 @@ def cart(request):
     if error is not None:
         return error
 
-    return JsonResponse({"cart": _cart_dict(driver)})
+    return JsonResponse({"cart": _cart_dict(driver, getattr(request, "view_as_organization_id", None))})
 
 
 @require_POST
@@ -218,6 +233,12 @@ def add_to_cart(request):
             status=404,
         )
 
+    if refresh_ebay_product(product, force=True) is not True:
+        return JsonResponse(
+            {"error": "Product is unavailable or could not be verified."},
+            status=409,
+        )
+
     order = (
         Order.objects.select_for_update()
         .filter(
@@ -246,15 +267,31 @@ def add_to_cart(request):
             status=400,
         )
 
-    OrderItem.objects.create(
+    item, created = OrderItem.objects.get_or_create(
         order=order,
         product=product,
-        quantity=1,
-        points_cost=product.points_value,
+        defaults={
+            "quantity": 1,
+            "points_cost": product.points_value,
+        }
     )
 
+    if created:
+        difference = product.points_value
+    else:
+        old_cost = item.quantity * item.points_cost
+
+        item.quantity += 1
+        item.points_cost = product.points_value
+
+        difference = (
+            item.quantity * item.points_cost - old_cost
+        )
+
+        item.save(update_fields=["quantity", "points_cost"])
+
     order.total_points = (
-        F("total_points") + product.points_value
+        F("total_points") + difference
     )
 
     order.save(update_fields=["total_points"])
@@ -280,6 +317,12 @@ def remove_from_cart(request, item_id):
         .first()
     )
 
+    organization_id = getattr(request, "view_as_organization_id", None)
+
+    if item is not None and organization_id is not None:
+        if item.order.organization_id != organization_id:
+            return JsonResponse({"error": "Cart item not found."}, status=404)
+
     if item is None:
         return JsonResponse(
             {"error": "Cart item not found."},
@@ -289,7 +332,7 @@ def remove_from_cart(request, item_id):
     order = item.order
 
     order.total_points = (
-        F("total_points") - item.points_cost
+        F("total_points") - item.points_cost * item.quantity
     )
 
     order.save(update_fields=["total_points"])
@@ -330,6 +373,39 @@ def checkout(request):
             status=403,
         )
 
+    items = list(order.items.select_related("product"))
+    updated_prices = []
+    total_points = 0
+
+    for item in items:
+        product = item.product
+
+        if refresh_ebay_product(product, force=True) is not True:
+            return JsonResponse(
+                {"error": f"{product.product_name} is unavailable or could not be verified."},
+                status=409,
+            )
+
+        cost = product.points_value if product.ebay_item_id else item.points_cost
+
+        if cost != item.points_cost:
+            updated_prices.append((item, cost))
+
+        total_points += cost * item.quantity
+
+    if updated_prices:
+        for item, cost in updated_prices:
+            item.points_cost = cost
+            item.save(update_fields=["points_cost"])
+
+        order.total_points = total_points
+        order.save(update_fields=["total_points"])
+
+        return JsonResponse(
+            {"error": "Product prices changed. Review your updated cart and try again."},
+            status=409,
+        )
+
     points = (
         Points.objects.select_for_update()
         .filter(
@@ -359,11 +435,16 @@ def checkout(request):
     order.order_status = OrderStatus.PROCESSING
     order.save(update_fields=["order_status"])
 
+    summary = ", ".join(
+        f"{item.quantity}x {item.product.product_name}"
+        for item in items
+    )
+
     create_notification(
         user=driver.user,
         notification_type="order",
         organization=order.organization,
-        message=f"Order #{order.id} placed for {total} points."
+        message=f"Order #{order.id} placed: {summary}. Total: {total} points."
     )
 
     sponsors = Sponsor.objects.filter(
@@ -459,6 +540,11 @@ def order_history(request):
         "items__product"
     ).order_by("-created_at")
 
+    organization_id = getattr(request, "view_as_organization_id", None)
+
+    if organization_id is not None:
+        orders = orders.filter(organization_id=organization_id)
+
     results = []
 
     for order in orders:
@@ -466,6 +552,7 @@ def order_history(request):
 
         for item in order.items.all():
             items.append({
+                "id": item.id,
                 "name": item.product.product_name,
                 "quantity": item.quantity,
                 "points": item.points_cost

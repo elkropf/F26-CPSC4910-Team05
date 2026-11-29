@@ -1,4 +1,5 @@
 from uuid import uuid4
+from datetime import date
 from django.db import DataError, IntegrityError, transaction
 from .account_setup import send_account_setup_email
 from .models import Driver, DriverOrganization, Organization, Sponsor, User, UserType, Points, pointLog
@@ -165,6 +166,15 @@ def create_import_organization(record, uploader):
 #create driver profile and accept their organization membership
 def add_import_driver(user, organization):
     driver, _ = Driver.objects.get_or_create(user=user)
+
+    driver = Driver.objects.select_for_update().get(pk=driver.pk)
+
+    if DriverOrganization.objects.filter(
+        driver=driver
+    ).exclude(organization=organization).exists():
+        raise ImportRowError(
+            "Driver already belongs to another sponsor."
+        )
 
     membership, created = DriverOrganization.objects.get_or_create(
         driver=driver,
@@ -371,3 +381,43 @@ def process_import_file(uploaded_file, uploader, base_url):
                 "status": "success",
                 **result,
             }
+
+def weekly_reward_reason(week=None):
+    if week is None:
+        year, number, _ = date.today().isocalendar()
+        week = f"{year}-W{number:02d}"
+
+    return f"Weekly performance award [{week}]"
+
+
+@transaction.atomic
+def apply_weekly_points(
+    driver, organization, points, reason,
+    uploader=None, dry_run=False
+):
+    driver = Driver.objects.select_for_update().get(pk=driver.pk)
+
+    if not organization.is_active or not driver.user.is_active:
+        raise ImportRowError("Driver or organization is inactive.")
+
+    if not driver.memberships.filter(
+        organization=organization
+    ).exists():
+        raise ImportRowError("Driver is not in this organization.")
+
+    if not 0 < points <= 100000:
+        raise ImportRowError("Weekly reward must be 1 to 100000 points.")
+
+    if pointLog.objects.filter(
+        driver=driver,
+        organization=organization,
+        action=reason
+    ).exists():
+        return False
+
+    if not dry_run:
+        apply_import_points(
+            driver, organization, points, reason, uploader
+        )
+
+    return True

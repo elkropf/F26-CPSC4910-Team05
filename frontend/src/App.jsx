@@ -1,3 +1,8 @@
+import {
+  ForgotPasswordPage,
+  ResetPasswordPage
+} from "./pages/PasswordResetPage";
+
 
 import AppLayout from "./layouts/AppLayout";
 import Navbar from "./components/NavBar";
@@ -10,6 +15,7 @@ import AboutPage from "./pages/AboutPage";
 import NotificationsPage from "./pages/NotificationsPage";
 import OrdersPage from "./pages/OrdersPage";
 import BulkImportPage from "./pages/BulkImportPage";
+import SponsorReportsPage from "./pages/SponsorReportsPage";
 
 import { useEffect, useState } from "react";
 import {
@@ -190,12 +196,13 @@ function LoginPage({ onLogin }) {
             Back to Login
           </button>
         ) : (
-          <p>
-            Don't have an account?{" "}
+          <div className="login-links">
             <NavLink to="/register">
               Register here
             </NavLink>
-          </p>
+
+            <NavLink to="/forgot-password">Forgot Password?</NavLink>
+          </div>
         )}
       </div>
     </div>
@@ -265,6 +272,16 @@ function AppContent() {
       )}
 
       <Routes>
+        <Route
+          path="/forgot-password"
+          element={<ForgotPasswordPage />}
+        />
+
+        <Route
+          path="/reset-password/:uid"
+          element={<ResetPasswordPage />}
+        />
+
         {/* Login and Register */}
 
         <Route
@@ -403,11 +420,15 @@ function AppContent() {
             />
             <Route
               path="/sponsor/profile"
-              element={<ProfilePage />}
+              element={<ProfilePage role="sponsor" />}
             />
             <Route
               path="/sponsor/bulk-import"
               element={<BulkImportPage />}
+            />
+            <Route
+              path="/sponsor/reports"
+              element={<SponsorReportsPage />}
             />
           </Route>
 
@@ -420,6 +441,11 @@ function AppContent() {
               <RoleGuard user={user} required="admin" />
             }
           >
+            <Route
+              path="/admin/profile"
+              element={<ProfilePage role="admin" />}
+            />
+
             <Route
               path="/admin/dashboard"
               element={<AdminPanel view="dashboard" />}

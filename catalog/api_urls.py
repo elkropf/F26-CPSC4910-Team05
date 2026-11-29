@@ -1,9 +1,25 @@
 from django.urls import path
-from . import api_views
+from . import api_views, views
 from . import ebay_api
 from . import order_cancel_api
 
 urlpatterns = [
+    path(
+        "orders/<int:order_id>/update/",
+        order_cancel_api.cancel_order,
+        {"update": True},
+        name="api_update_order"
+    ),
+    path(
+        "products/<int:item_id>/approve/",
+        ebay_api.approve_product,
+        name="api_approve_product"
+    ),
+    path(
+        "products/<int:item_id>/remove/",
+        views.remove_from_catalog,
+        name="api_remove_product"
+    ),
     path("products/", api_views.products, name="api_catalog_products"),
     path("points/", api_views.points, name="api_get_points"),
     path("cart/", api_views.cart, name="api_catalog_cart"),

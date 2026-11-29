@@ -315,6 +315,7 @@ export function PointsPage() {
   const [driverId, setDriverId] = useState(selectedFromLink);
   const [points, setPoints] = useState("");
   const [reason, setReason] = useState("");
+  const [weekly, setWeekly] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -333,7 +334,9 @@ export function PointsPage() {
     const amount = Number(points);
 
     if (!driverId || !Number.isInteger(amount) ||
-        amount === 0 || !reason.trim()) {
+        amount === 0 ||
+        (weekly && (amount < 1 || amount > 100000)) ||
+        (!weekly && !reason.trim())) {
       setMessage("Please fill out all fields correctly.");
       return;
     }
@@ -346,7 +349,8 @@ export function PointsPage() {
         "POST",
         {
           points_changed: amount,
-          reason: reason.trim()
+          reason: reason.trim(),
+          weekly_reward: weekly
         }
       );
 
@@ -401,16 +405,36 @@ export function PointsPage() {
               required
             />
 
-            <label>Reason</label>
-            <textarea
-              value={reason}
-              onChange={e => setReason(e.target.value)}
-              placeholder="Enter reason"
-              required
-            />
+            <label>
+              <input
+                type="checkbox"
+                checked={weekly}
+                onChange={e => setWeekly(e.target.checked)}
+                style={{ width: "auto", marginRight: 8 }}
+              />
+              Weekly Performance Reward
+            </label>
+
+            {weekly ? (
+              <p>
+                Confirm that this driver qualifies for this week's
+                performance reward. Only one weekly reward is allowed.
+              </p>
+            ) : (
+              <>
+                <label>Reason</label>
+                <textarea
+                  value={reason}
+                  onChange={e => setReason(e.target.value)}
+                  placeholder="Enter reason"
+                  required
+                />
+              </>
+            )}
 
             <button type="submit" disabled={busy}>
-              {busy ? "Saving..." : "Update Points"}
+              {busy ? "Saving..." :
+                weekly ? "Award Weekly Points" : "Update Points"}
             </button>
           </form>
         )}
@@ -443,6 +467,70 @@ export function SponsorDriversPage() {
   const { data: drivers, error, loading, refresh } =
     useRecords("/api/points/sponsor/");
 
+  const [viewError, setViewError] = useState("");
+
+  async function editDriver(driver) {
+    const firstName = window.prompt(
+      "First name:", driver.first_name || ""
+    );
+
+    if (firstName === null) return;
+
+    const lastName = window.prompt(
+      "Last name:", driver.last_name || ""
+    );
+
+    if (lastName === null) return;
+
+    setViewError("");
+
+    try {
+      await apiRequest(
+        `/api/sponsor/users/${driver.user_id}/edit/`,
+        "POST",
+        { first_name: firstName, last_name: lastName }
+      );
+
+      refresh();
+    } catch (err) {
+      setViewError(err.message);
+    }
+  }
+
+  async function dropDriver(driver) {
+    if (!window.confirm(
+      `Remove ${driver.username} from your organization?`
+    )) {
+      return;
+    }
+
+    setViewError("");
+
+    try {
+      await apiRequest(
+        `/api/sponsor/drivers/${driver.driver_id}/drop/`,
+        "POST"
+      );
+
+      refresh();
+    } catch (err) {
+      setViewError(err.message);
+    }
+  }
+
+  async function startViewAs(driverId) {
+    try {
+      await apiRequest(
+        `/api/sponsor/view-as/${driverId}/start/`,
+        "POST"
+      );
+
+      window.location.assign("/app/driver/stores");
+    } catch (err) {
+      setViewError(err.message);
+    }
+  }
+
   return (
     <section>
       <div className="page-heading">
@@ -452,6 +540,7 @@ export function SponsorDriversPage() {
 
       <p>Total Drivers: {drivers.length}</p>
 
+      {viewError && <p className="error">{viewError}</p>}
       {loading && <p>Loading drivers...</p>}
       {error && <p className="error">{error}</p>}
 
@@ -468,6 +557,9 @@ export function SponsorDriversPage() {
                     <th>Username</th>
                     <th>Points</th>
                     <th>Action</th>
+                    <th style={{ textAlign: "right" }}>
+                      View-As
+                    </th>
                   </tr>
                 </thead>
 
@@ -481,12 +573,39 @@ export function SponsorDriversPage() {
                           driver.points_balance ?? 0
                         ).toLocaleString()}
                       </td>
+
                       <td>
                         <Link
                           to={`/sponsor/points?driver=${driver.driver_id}`}
                         >
                           Manage Points
                         </Link>
+
+                        <div style={{ marginTop: 8 }}>
+                          <button
+                            onClick={() => editDriver(driver)}
+                            style={{ marginRight: 8 }}
+                          >
+                            Edit
+                          </button>
+
+                          <button
+                            onClick={() => dropDriver(driver)}
+                            className="danger"
+                          >
+                            Drop
+                          </button>
+                        </div>
+                      </td>
+
+                      <td style={{ textAlign: "right" }}>
+                        <button
+                          onClick={() =>
+                            startViewAs(driver.driver_id)
+                          }
+                        >
+                          View as Driver / Purchase
+                        </button>
                       </td>
                     </tr>
                   ))}

@@ -56,18 +56,74 @@ export default function SponsorEbayPage() {
       return;
     }
 
+    if (!window.confirm(
+      "Confirm this product is appropriate for G/PG or general audiences."
+    )) return;
+
     setSaving(product.token);
 
     try {
       await apiRequest(
         "/api/catalog/ebay/add/",
         "POST",
-        { token: product.token }
+        {
+          token: product.token,
+          family_friendly_approved: true
+        }
       );
 
       await loadSavedProducts();
 
       setMessage(`${product.title} added to your store!`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function approveProduct(product) {
+    if (!window.confirm(
+      "Confirm you reviewed this product and it is suitable for G/PG audiences."
+    )) return;
+
+    setError("");
+    setMessage("");
+    setSaving(`approve-${product.id}`);
+
+    try {
+      await apiRequest(
+        `/api/catalog/products/${product.id}/approve/`,
+        "POST",
+        { family_friendly_approved: true }
+      );
+
+      await loadSavedProducts();
+      setMessage("Product approved.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function removeFromStore(product) {
+    if (!window.confirm(`Remove ${product.name} from your store?`)) {
+      return;
+    }
+
+    setError("");
+    setMessage("");
+    setSaving(`remove-${product.id}`);
+
+    try {
+      await apiRequest(
+        `/api/catalog/products/${product.id}/remove/`,
+        "POST"
+      );
+
+      await loadSavedProducts();
+      setMessage("Product removed from store.");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -217,6 +273,32 @@ export default function SponsorEbayPage() {
               </p>
 
               <strong>{product.points} points</strong>
+
+              {!product.ebay_linked ? (
+                <p>Legacy product. Re-add from eBay before use.</p>
+              ) : product.family_friendly_approved ? (
+                <p>Approved for general audiences</p>
+              ) : (
+                <div style={{ marginTop: 12 }}>
+                  <p>Approval required</p>
+                  <button
+                    disabled={saving !== null}
+                    onClick={() => approveProduct(product)}
+                  >
+                    Approve G/PG Product
+                  </button>
+                </div>
+              )}
+
+              <div style={{ marginTop: 12 }}>
+                <button
+                  className="danger"
+                  disabled={saving !== null}
+                  onClick={() => removeFromStore(product)}
+                >
+                  Remove from Store
+                </button>
+              </div>
             </div>
           ))}
         </div>

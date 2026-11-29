@@ -34,11 +34,15 @@ export default function AppLayout({ user, onLogout }) {
 
     try {
       await apiRequest(
-        "/api/admin/view-as/stop/",
+        `/api/${adminUser.user_type}/view-as/stop/`,
         "POST"
       );
 
-      window.location.assign("/app/admin/dashboard");
+      window.location.assign(
+        adminUser.user_type === "sponsor"
+          ? "/app/sponsor/drivers"
+          : "/app/admin/dashboard"
+      );
     } catch (err) {
       setError(err.message);
       setReturning(false);
@@ -54,6 +58,7 @@ export default function AppLayout({ user, onLogout }) {
         impersonating={Boolean(adminUser)}
         onReturnToAdmin={returnToAdmin}
         returning={returning}
+        returnRole={adminUser?.user_type}
       />
 
       {adminUser && (
@@ -68,8 +73,8 @@ export default function AppLayout({ user, onLogout }) {
         >
           Viewing as <strong>{user?.username}</strong>
           {" "}({user?.user_type})
-          {" "}— Original Admin: {adminUser.username}
-          {" "}— Admin View-As active
+          {" "}— Original account: {adminUser.username}
+          {" "}— View-As active
         </div>
       )}
 

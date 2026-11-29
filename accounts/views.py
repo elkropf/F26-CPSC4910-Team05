@@ -1,3 +1,4 @@
+from django.contrib.auth.views import PasswordResetConfirmView
 from django.core.validators import validate_email
 from django.core.management import call_command
 from django.views.decorators.http import require_http_methods
@@ -6,7 +7,6 @@ import json
 from django.contrib.auth import authenticate, login as auth_login, logout as auth_logout, update_session_auth_hash
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import render
@@ -19,7 +19,12 @@ from .models import (Application, ApplicationStatus, BulkImportJob, Driver, Driv
 from django.utils import timezone
 from datetime import date, datetime, time, timedelta
 from django.http import StreamingHttpResponse
-from .bulk_import import process_import_file
+from .bulk_import import (
+    process_import_file,
+    apply_weekly_points,
+    weekly_reward_reason,
+    ImportRowError
+)
 from django.db.models import Q
 from .account_setup import send_account_setup_email
 from django.http import FileResponse
@@ -298,9 +303,71 @@ def api_profile(request):
                 status=400
             )
 
+        if data.get("action") == "change_password":
+            from django.contrib.auth.forms import PasswordChangeForm
+
+            if getattr(request, "view_as_admin", None) is not None:
+                return JsonResponse(
+                    {"error": "Password changes are blocked during View-As."},
+                    status=403
+                )
+
+            form = PasswordChangeForm(user, data)
+
+            if not form.is_valid():
+                errors = [
+                    str(error)
+                    for messages in form.errors.values()
+                    for error in messages
+                ]
+
+                return JsonResponse(
+                    {"error": " ".join(errors)},
+                    status=400
+                )
+
+            with transaction.atomic():
+                user = form.save()
+
+                organization = None
+
+                if user.user_type == UserType.SPONSOR:
+                    sponsor = Sponsor.objects.filter(user=user).first()
+                    if sponsor:
+                        organization = sponsor.organization
+
+                elif user.user_type == UserType.DRIVER:
+                    membership = DriverOrganization.objects.filter(
+                        driver__user=user
+                    ).first()
+                    if membership:
+                        organization = membership.organization
+
+                record_event(
+                    action="user.password_changed",
+                    actor=user,
+                    organization=organization,
+                    record_type="user",
+                    record_id=user.id,
+                    description="User changed their password."
+                )
+
+            update_session_auth_hash(request, user)
+
+            return JsonResponse({
+                "message": "Password changed successfully."
+            })
+
         first_name = str(data.get("first_name", user.first_name)).strip()
         last_name = str(data.get("last_name", user.last_name)).strip()
         email = str(data.get("email", user.email)).strip()
+
+        if getattr(request, "view_as_admin", None) is not None:
+            if email != user.email:
+                return JsonResponse(
+                    {"error": "Email changes are blocked during View-As."},
+                    status=403
+                )
 
         if len(first_name) > 150 or len(last_name) > 150:
             return JsonResponse(
@@ -335,7 +402,10 @@ def api_profile(request):
         "username": user.username,
         "first_name": user.first_name,
         "last_name": user.last_name,
-        "email": user.email
+        "email": user.email,
+        "can_change_password": not bool(
+            getattr(request, "view_as_admin", None)
+        )
     })
 
 
@@ -456,6 +526,11 @@ def api_my_applications(request):
     applications = Application.objects.filter(
         driver=driver
     ).select_related("organization").order_by("-submission_date")
+
+    view_org = getattr(request, "view_as_organization_id", None)
+
+    if view_org is not None:
+        applications = applications.filter(organization_id=view_org)
 
     application_list = []
 
@@ -697,7 +772,18 @@ def api_change_points(request, driver_id):
             status=400,
         )
 
-    reason = data.get("reason", "")
+    weekly = data.get("weekly_reward", False)
+
+    if not isinstance(weekly, bool):
+        return JsonResponse(
+            {"error": "Invalid weekly reward option."},
+            status=400
+        )
+
+    reason = (
+        weekly_reward_reason()
+        if weekly else data.get("reason", "")
+    )
     if not isinstance(reason, str):
         return JsonResponse({"error": "Reason must be text."}, status=400)
     reason = reason.strip()
@@ -725,6 +811,47 @@ def api_change_points(request, driver_id):
                 {"error": "Driver not found in your organization."},
                 status=404,
             )
+
+        if weekly:
+            if not request.user.is_active:
+                return JsonResponse(
+                    {"error": "Account is inactive."},
+                    status=403
+                )
+
+            try:
+                awarded = apply_weekly_points(
+                    driver,
+                    sponsor.organization,
+                    points_changed,
+                    reason,
+                    getattr(request, "view_as_admin", None)
+                    or request.user
+                )
+            except ImportRowError as exc:
+                return JsonResponse(
+                    {"error": str(exc)},
+                    status=400
+                )
+
+            if not awarded:
+                return JsonResponse(
+                    {"error": "Driver already received this week's reward."},
+                    status=409
+                )
+
+            balance = Points.objects.get(
+                driver=driver,
+                organization=sponsor.organization
+            )
+
+            return JsonResponse({
+                "message": "Weekly performance reward awarded.",
+                "driver_id": driver.id,
+                "points_balance": balance.points_balance,
+                "points_changed": points_changed,
+                "reason": reason
+            })
 
         balance, _ = Points.objects.select_for_update().get_or_create(
             driver=driver,
@@ -856,6 +983,11 @@ def api_my_point_history(request):
         "organization",
         "changed_by_user",
     ).order_by("-timestamp", "-id")
+
+    view_org = getattr(request, "view_as_organization_id", None)
+
+    if view_org is not None:
+        logs = logs.filter(organization_id=view_org)
 
     organization_id = request.GET.get("organization_id")
 
@@ -1019,6 +1151,9 @@ def api_sponsor_point_tracking(request):
         "drivers": [
             {
                 "driver_id": driver.id,
+                "user_id": driver.user_id,
+                "first_name": driver.user.first_name,
+                "last_name": driver.user.last_name,
                 "username": driver.user.username,
                 "name": driver.user.get_full_name() or driver.user.username,
                 "points_balance": balances.get(driver.id, 0),
@@ -1210,6 +1345,11 @@ def api_notifications(request):
 
     notifications = notification.objects.filter(user=request.user).select_related("organization")
 
+    view_org = getattr(request, "view_as_organization_id", None)
+
+    if view_org is not None:
+        notifications = notifications.filter(organization_id=view_org)
+
     unread_count = notifications.filter(is_read=False).count()
 
     paginator = Paginator(notifications, 25)
@@ -1304,10 +1444,17 @@ def api_notification_read(request, notification_id):
     if not request.user.is_authenticated:
         return JsonResponse({"error": "You must be logged in."}, status=401)
 
-    alert = notification.objects.filter(
+    alerts = notification.objects.filter(
         id=notification_id,
         user=request.user,
-    ).first()
+    )
+
+    view_org = getattr(request, "view_as_organization_id", None)
+
+    if view_org is not None:
+        alerts = alerts.filter(organization_id=view_org)
+
+    alert = alerts.first()
 
     if alert is None:
         return JsonResponse({"error": "Notification not found."}, status=404)
@@ -1494,54 +1641,29 @@ def register(request):
     link = "accounts:sponsor_homepage" if user_type == "Sponsor" else "accounts:driver_homepage"
     return HttpResponseRedirect(reverse(link))
 
-def password_change_page(request):
-    return render(request, "password_change.html")
-
 @csrf_protect
 @require_POST
 def change_password(request):
-    username = request.POST.get("user_in", "").strip()
-    password = request.POST.get("pass_in", "")
-    password_conf = request.POST.get("pass_confirm", "")
+    return HttpResponseRedirect(
+        reverse("accounts:password_change_page")
+    )
 
-    if not username or not password or not password_conf:
-        return render(
-            request,
-            "password_change.html",
-            {"error_message": "Username and password are required."},
-        )
 
-    if not User.objects.filter(username__iexact=username).exists():
-        return render(
-            request,
-            "password_change.html",
-            {"error_message": "This username does not exist."},
-        )
+class AuditedPasswordResetConfirmView(PasswordResetConfirmView):
+    def form_valid(self, form):
+        with transaction.atomic():
+            response = super().form_valid(form)
 
-    if password != password_conf:
-        return render(
-            request,
-            "password_change.html",
-            {"error_message": "Passwords do not match."},
-        )
+            record_event(
+                action="user.password_reset",
+                actor=form.user,
+                record_type="user",
+                record_id=form.user.id,
+                description="Password reset successfully.",
+            )
 
-    try:
-        validate_password(password)
-    except ValidationError as error:
-        return render(
-            request,
-            "password_change.html",
-            {"error_message": " ".join(error.messages)},
-        )
+        return response
 
-    user = User.objects.get(username__iexact=username)
-    user.password = make_password(password)
-    user.save()
-
-    context = {
-        "success": 1,
-    }
-    return HttpResponseRedirect(reverse("accounts:password_change_page", query=context))
 
 #display role specific homepage for driver, sponsor, or admin
 def _role_homepage(request, required_role, template_name):
@@ -1828,3 +1950,92 @@ def api_audit_logs_download(request):
             log.timestamp.isoformat(),
         ])
     return response
+
+from django.contrib.auth.views import PasswordResetView as DjangoPasswordResetView
+
+
+class ReactResetMixin:
+    def wants_json(self):
+        return "application/json" in self.request.headers.get("Accept", "")
+
+    def form_invalid(self, form):
+        if self.wants_json():
+            errors = [
+                str(error)
+                for messages in form.errors.values()
+                for error in messages
+            ]
+
+            return JsonResponse(
+                {"error": " ".join(errors)},
+                status=400
+            )
+
+        return super().form_invalid(form)
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+
+        if self.wants_json():
+            return JsonResponse({"success": True})
+
+        return response
+
+
+from django import forms
+from django.contrib.auth.forms import PasswordResetForm
+
+
+class UsernamePasswordResetForm(PasswordResetForm):
+    email = None
+
+    username = forms.CharField(max_length=150)
+
+    def get_users(self, username):
+        users = User.objects.filter(
+            username=username,
+            is_active=True
+        )
+
+        for user in users:
+            if user.email and user.has_usable_password():
+                yield user
+
+    def save(self, *args, **kwargs):
+        self.cleaned_data["email"] = self.cleaned_data["username"]
+        return super().save(*args, **kwargs)
+
+
+class ReactPasswordResetView(ReactResetMixin, DjangoPasswordResetView):
+    form_class = UsernamePasswordResetForm
+
+    def get(self, request, *args, **kwargs):
+        return HttpResponseRedirect("/app/forgot-password")
+
+
+class ReactPasswordResetConfirmView(
+    ReactResetMixin,
+    AuditedPasswordResetConfirmView
+):
+    def render_to_response(self, context, **response_kwargs):
+        valid = bool(context.get("validlink"))
+
+        if self.wants_json():
+            if self.request.method == "POST":
+                return JsonResponse(
+                    {"error": "Invalid or expired reset link."},
+                    status=400
+                )
+
+            return JsonResponse({"valid": valid})
+
+        if self.request.method == "GET":
+            uid = self.kwargs["uidb64"] if valid else "invalid"
+
+            return HttpResponseRedirect(
+                f"/app/reset-password/{uid}"
+            )
+
+        return super().render_to_response(
+            context, **response_kwargs
+        )

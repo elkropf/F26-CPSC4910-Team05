@@ -86,3 +86,86 @@ class AdminApiTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("/account/setup/", mail.outbox[0].body)
+
+    def test_admin_imports_driver(self):
+        from .bulk_import import process_import_row
+
+        result = process_import_row(
+            "D|Test Sponsor A|New|Driver|newdriver@example.com|100|Initial reward",
+            self.admin_user
+        )
+
+        self.assertTrue(result["created"])
+
+        self.assertTrue(DriverOrganization.objects.filter(
+            driver__user_id=result["user_id"],
+            organization=self.org_a
+        ).exists())
+
+    def test_sponsor_imports_sponsor_user(self):
+        from .bulk_import import process_import_row
+
+        result = process_import_row(
+            "S||New|Sponsor|newsponsor@example.com",
+            self.sponsor_user
+        )
+
+        self.assertTrue(Sponsor.objects.filter(
+            user_id=result["user_id"],
+            organization=self.org_a
+        ).exists())
+
+    def test_cannot_import_another_sponsors_driver(self):
+        from .bulk_import import process_import_row, ImportRowError
+
+        DriverOrganization.objects.create(
+            driver=self.driver,
+            organization=self.org_b
+        )
+
+        with self.assertRaises(ImportRowError):
+            process_import_row(
+                "D||Test|Driver|driver@example.com",
+                self.sponsor_user
+            )
+
+    def test_sponsor_cannot_drop_other_organizations_driver(self):
+        DriverOrganization.objects.create(
+            driver=self.driver,
+            organization=self.org_b
+        )
+
+        self.client.force_login(self.sponsor_user)
+
+        response = self.post_json(
+            f"/api/sponsor/drivers/{self.driver.pk}/drop/"
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_dropped_driver_receives_notification(self):
+        DriverOrganization.objects.create(
+            driver=self.driver,
+            organization=self.org_a
+        )
+
+        self.driver_user.point_notifications = False
+        self.driver_user.order_notifications = False
+        self.driver_user.save()
+
+        self.client.force_login(self.sponsor_user)
+
+        response = self.post_json(
+            f"/api/sponsor/drivers/{self.driver.pk}/drop/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.assertFalse(DriverOrganization.objects.filter(
+            driver=self.driver,
+            organization=self.org_a
+        ).exists())
+
+        self.assertTrue(self.driver_user.notifications.filter(
+            notification_type="sponsor_removed"
+        ).exists())

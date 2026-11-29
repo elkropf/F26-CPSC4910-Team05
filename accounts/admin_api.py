@@ -1,3 +1,4 @@
+from .middleware import sponsor_view_as_organization
 import csv
 import json
 from decimal import Decimal, InvalidOperation
@@ -15,10 +16,11 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from django.core.validators import validate_email
 
 from .audit import csv_text, record_event
+from .notifications import create_notification
 from .models import (
     Admin, Application, ApplicationStatus, Driver, DriverOrganization,
     Order, Organization, Points, Product, Sponsor, User, UserType,
@@ -111,8 +113,13 @@ def directory(request):
 
 
 @require_POST
-@admin_only
-def edit_user(request, user_id):
+def edit_user(request, user_id, actor_role=UserType.ADMIN):
+    if not request.user.is_authenticated:
+        return error("Login required.", 401)
+
+    if not request.user.is_active or request.user.user_type != actor_role:
+        return error("Permission denied.", 403)
+
     data = payload(request)
 
     if data is None:
@@ -122,6 +129,28 @@ def edit_user(request, user_id):
         user = User.objects.get(pk=user_id)
     except User.DoesNotExist:
         return error("User not found.", 404)
+
+    organization = None
+
+    if actor_role == UserType.SPONSOR:
+        sponsor = Sponsor.objects.filter(
+            user=request.user,
+            organization__is_active=True
+        ).first()
+
+        if not sponsor or user.user_type != UserType.DRIVER:
+            return error("Permission denied.", 403)
+
+        organization = sponsor.organization
+
+        if not DriverOrganization.objects.filter(
+            driver__user=user,
+            organization=organization
+        ).exists():
+            return error("Driver not found in your organization.", 404)
+
+        if "email" in data:
+            return error("Drivers must change their own email address.", 403)
 
     updates = {}
 
@@ -154,7 +183,8 @@ def edit_user(request, user_id):
     user.save(update_fields=list(updates))
 
     record_event(
-        action="admin.user_updated",
+        action=f"{actor_role}.user_updated",
+        organization=organization,
         actor=request.user,
         record_type="user",
         record_id=user.id,
@@ -164,53 +194,94 @@ def edit_user(request, user_id):
     return JsonResponse({"user": user_info(user)})
 
 
-@require_POST
-@admin_only
-def edit_organization(request, organization_id):
-    data = payload(request)
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
+def edit_organization(request, organization_id=None, actor_role=UserType.ADMIN):
+    if not request.user.is_authenticated:
+        return error("Login required.", 401)
 
-    if data is None:
-        return error("Invalid JSON.")
+    if not request.user.is_active or request.user.user_type != actor_role:
+        return error("Permission denied.", 403)
+
+    if actor_role == UserType.SPONSOR:
+        sponsor = Sponsor.objects.filter(
+            user=request.user,
+            organization__is_active=True
+        ).first()
+
+        if sponsor is None:
+            return error("Organization not found.", 404)
+
+        organization_id = sponsor.organization_id
 
     try:
         org = Organization.objects.get(id=organization_id)
     except Organization.DoesNotExist:
         return error("Organization not found.", 404)
 
-    name = data.get("name", "")
-    description = data.get("description", "")
+    if request.method == "POST":
+        data = payload(request)
 
-    if not isinstance(name, str) or not isinstance(description, str):
-        return error("Invalid information.")
+        if data is None:
+            return error("Invalid JSON.")
 
-    name = name.strip()
-    description = description.strip()
+        name = data.get("name", "")
+        description = data.get("description", "")
 
-    if not name:
-        return error("Organization name is required.")
+        if not isinstance(name, str) or not isinstance(description, str):
+            return error("Invalid information.")
 
-    if Organization.objects.filter(
-        organization_name__iexact=name
-    ).exclude(id=organization_id).exists():
-        return error("Organization name already exists.")
+        name = name.strip()
+        description = description.strip()
 
-    org.organization_name = name
-    org.organization_description = description
-    org.save()
+        if not name:
+            return error("Organization name is required.")
 
-    record_event(
-        action="admin.organization_updated",
-        actor=request.user,
-        organization=org,
-        record_type="organization",
-        record_id=org.id,
-        description=f"Updated organization {name}."
-    )
+        if Organization.objects.filter(
+            organization_name__iexact=name
+        ).exclude(id=organization_id).exists():
+            return error("Organization name already exists.")
+
+        rate = org.points_per_dollar
+
+        if "points_per_dollar" in data:
+            try:
+                field = Organization._meta.get_field("points_per_dollar")
+                rate = field.clean(data["points_per_dollar"], org)
+
+                if rate <= 0:
+                    return error("Points per dollar must be positive.")
+
+            except (ValidationError, InvalidOperation, ValueError, TypeError):
+                return error("Invalid points conversion rate.")
+
+        rate_changed = rate != org.points_per_dollar
+
+        org.organization_name = name
+        org.organization_description = description
+        org.points_per_dollar = rate
+        org.save()
+
+        if rate_changed:
+            Product.objects.filter(
+                organization=org
+            ).exclude(ebay_item_id="").update(ebay_checked_at=None)
+
+        record_event(
+            action=f"{actor_role}.organization_updated",
+            actor=request.user,
+            organization=org,
+            record_type="organization",
+            record_id=org.id,
+            description=f"Updated {name}. Points per dollar: {rate}."
+        )
 
     return JsonResponse({
-        "message": "Organization updated."
+        "message": "Organization updated." if request.method == "POST" else "",
+        "name": org.organization_name,
+        "description": org.organization_description,
+        "points_per_dollar": str(org.points_per_dollar),
     })
-
 
 
 def validate_new_user(data):
@@ -309,6 +380,92 @@ def update_fee(request, sponsor_id):
     return JsonResponse({"sponsor": sponsor_info(sponsor)})
 
 
+def drop_driver_membership(driver, organization, actor):
+    removed, _ = DriverOrganization.objects.filter(
+        driver=driver,
+        organization=organization
+    ).delete()
+
+    if not removed:
+        return False
+
+    Application.objects.filter(
+        driver=driver,
+        organization=organization,
+        application_status=ApplicationStatus.APPROVED
+    ).update(
+        application_status=ApplicationStatus.REJECTED,
+        rejection_reason="Removed from sponsor organization.",
+        review_date=timezone.now()
+    )
+
+    create_notification(
+        user=driver.user,
+        organization=organization,
+        notification_type="sponsor_removed",
+        message=f"You have been removed from {organization.organization_name}."
+    )
+
+    record_event(
+        action="driver.organization_removed",
+        actor=actor,
+        organization=organization,
+        record_type="driver",
+        record_id=driver.pk,
+        description=f"Removed {driver.user.username} from sponsor organization."
+    )
+
+    return True
+
+
+@require_POST
+@transaction.atomic
+def drop_driver(request, driver_id, actor_role=UserType.SPONSOR):
+    if not request.user.is_authenticated:
+        return error("Login required.", 401)
+
+    if not request.user.is_active or request.user.user_type != actor_role:
+        return error("Permission denied.", 403)
+
+    driver = Driver.objects.select_for_update().filter(
+        pk=driver_id
+    ).first()
+
+    if not driver:
+        return error("Driver not found.", 404)
+
+    memberships = driver.memberships.select_related("organization")
+
+    if actor_role == UserType.SPONSOR:
+        sponsor = Sponsor.objects.filter(
+            user=request.user,
+            organization__is_active=True
+        ).first()
+
+        if not sponsor:
+            return error("Organization not found.", 404)
+
+        memberships = memberships.filter(
+            organization=sponsor.organization
+        )
+
+    memberships = list(memberships)
+
+    if not memberships:
+        return error("Driver membership not found.", 404)
+
+    for membership in memberships:
+        drop_driver_membership(
+            driver,
+            membership.organization,
+            request.user
+        )
+
+    return JsonResponse({
+        "message": "Driver removed from organization."
+    })
+
+
 @require_POST
 @admin_only
 def assign_driver(request, driver_id):
@@ -329,8 +486,18 @@ def assign_driver(request, driver_id):
             return error("Sponsor must belong to an active organization.")
         # DriverOrganization permits multiple orgs in main. The administrator
         # assignment keeps exactly one membership, preserving old Points/Orders.
-        DriverOrganization.objects.filter(driver=driver).exclude(
-            organization=sponsor.organization).delete()
+        old_memberships = DriverOrganization.objects.filter(
+            driver=driver
+        ).exclude(
+            organization=sponsor.organization
+        ).select_related("organization")
+
+        for membership in list(old_memberships):
+            drop_driver_membership(
+                driver,
+                membership.organization,
+                request.user
+            )
         DriverOrganization.objects.get_or_create(driver=driver, organization=sponsor.organization)
         Application.objects.filter(driver=driver, application_status=ApplicationStatus.APPROVED).exclude(
             organization=sponsor.organization).update(
@@ -394,6 +561,17 @@ def send_driver_reset(request, driver_id):
         driver = Driver.objects.select_related("user").get(pk=driver_id)
     except Driver.DoesNotExist:
         return error("Driver not found.", 404)
+    if request.user.user_type == UserType.SPONSOR:
+        sponsor = Sponsor.objects.filter(
+            user=request.user,
+            organization__is_active=True
+        ).first()
+
+        if not sponsor or not driver.memberships.filter(
+            organization=sponsor.organization
+        ).exists():
+            return error("Driver not found in your organization.", 404)
+
     user = driver.user
     if not user.email:
         return error("Driver has no email address. Add one before requesting a reset.")
@@ -422,6 +600,7 @@ def send_driver_reset(request, driver_id):
 
 
 @require_POST
+@admin_only
 def account_status(request, user_id):
     if not request.user.is_authenticated:
         return JsonResponse({"error": "Login required."}, status=401)
@@ -446,6 +625,7 @@ def account_status(request, user_id):
 
 
 @require_POST
+@admin_only
 def delete_account(request, user_id):
     if not request.user.is_authenticated:
         return JsonResponse({"error": "Login required."}, status=401)
@@ -463,6 +643,17 @@ def delete_account(request, user_id):
     username = user.username
     try:
         with transaction.atomic():
+            if user.user_type == UserType.DRIVER:
+                driver = Driver.objects.select_for_update().filter(
+                    user=user
+                ).first()
+
+                if driver and driver.memberships.exists():
+                    return error(
+                        "Drop this driver from their sponsor before deleting.",
+                        409
+                    )
+
             user.delete()
             recorded_action = "admin.account_deleted" if request.user.user_type == UserType.ADMIN else "sponsor.account_deleted"
             record_event(action=recorded_action, actor=request.user,
@@ -514,8 +705,24 @@ def report_csv(request, kind):
 
 
 @require_POST
-@admin_only
-def start_view_as(request, user_id):
+def start_view_as(request, user_id, actor_role=UserType.ADMIN):
+    if not request.user.is_authenticated:
+        return error("Login required.", 401)
+
+    if not request.user.is_active or request.user.user_type != actor_role:
+        return error("Permission denied.", 403)
+
+    if actor_role == UserType.SPONSOR:
+        driver = Driver.objects.filter(pk=user_id).first()
+
+        if driver is None:
+            return error("Driver not found.", 404)
+
+        if sponsor_view_as_organization(request.user, driver.user) is None:
+            return error("Driver is not in your organization.", 403)
+
+        user_id = driver.user_id
+
     if request.session.get("admin_view_as_target_id"):
         return error("Already viewing another account.", 400)
 
@@ -537,12 +744,12 @@ def start_view_as(request, user_id):
             return error("Sponsor profile not found.", 404)
 
     record_event(
-        action="admin.view_as_started",
+        action=f"{actor_role}.view_as_started",
         actor=request.user,
         record_type="user",
         record_id=target.id,
         description=(
-            f"Admin {request.user.username} started "
+            f"{actor_role.title()} {request.user.username} started "
             f"View-As for {target.username}."
         )
     )
@@ -557,7 +764,7 @@ def start_view_as(request, user_id):
 
 
 @require_POST
-def stop_view_as(request):
+def stop_view_as(request, actor_role=UserType.ADMIN):
     admin = getattr(request, "view_as_admin", None)
     target_id = request.session.get("admin_view_as_target_id")
 
@@ -565,18 +772,18 @@ def stop_view_as(request):
         admin is None
         or not admin.is_authenticated
         or not admin.is_active
-        or admin.user_type != UserType.ADMIN
+        or admin.user_type != actor_role
         or not target_id
     ):
         return error("No active Admin View-As session.", 403)
 
     record_event(
-        action="admin.view_as_stopped",
+        action=f"{actor_role}.view_as_stopped",
         actor=admin,
         record_type="user",
         record_id=target_id,
         description=(
-            f"Admin {admin.username} ended "
+            f"{actor_role.title()} {admin.username} ended "
             f"View-As for user {target_id}."
         )
     )
@@ -584,7 +791,7 @@ def stop_view_as(request):
     request.session.pop("admin_view_as_target_id", None)
 
     return JsonResponse({
-        "message": "Returned to Admin account.",
+        "message": f"Returned to {actor_role.title()} account.",
         "user": user_info(admin),
         "impersonating": False
     })
